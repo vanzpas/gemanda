@@ -149,7 +149,7 @@ $("#detail").addEventListener("close", () => { detailKontext = null; });
 function oeffneProfil(bfs) {
   const g = GEM_BFS.get(+bfs); if (!g) return;
   const T = I.typen[g.typ];
-  const zust = g.einwohner > I.keyAccountAb ? "Key Account" : REGION_VON[g.kanton] || "–";
+  const zust = REGION_VON[g.kanton] || "–";
   const pilot = register().flatMap((q) => {
     const z = q.name === quartal.name ? zustand : zustandVon(q.name);
     const rows = (lies("radar:rows:" + q.name) || []).filter((r) => +r.bfs_nr === g.bfs);
@@ -190,60 +190,118 @@ function jahrKennzahlen(Q) {
   const entsch = alle.filter((r) => r.st === "gewonnen" || r.st === "verloren");
   const erw = entsch.reduce((s, r) => s + r.chance, 0);
   const verh = erw ? z.gewonnen / erw : null;
+  const gewonnen = alle.filter((r) => r.st === "gewonnen"), neu = gewonnen.filter((r) => r.bestandskunde === "nein");
   return { alle, z, entsch, erw, R: regelStand(entsch), ueber: alle.filter((r) => fristInfo(r, r.z).ueber),
+    wertGew: gewonnen.reduce((s, r) => s + r.wert, 0), neuGew: neu.length,
+    neuGemeinden: new Set(neu.map((r) => r.gemeindename + "|" + r.kanton)).size, neuPlaetze: neu.filter((r) => r.status === "entd").length,
+    bestandGew: gewonnen.length - neu.length,
+    bisherAuftraege: entsch.length * M.kennzahlen.ja_anteil,   // so viele Aufträge mit der bisherigen Gewinnquote
     ampel: verh === null ? null : verh >= 0.9 ? ["#1a8a5f", "im Plan"] : verh >= 0.75 ? ["#c9962b", "knapp unter Plan"] : ["#b3261e", "unter Plan"] };
 }
-function fazitSatz(k, Q = []) {
+// Aufgaben des Offert-Teams: überfällig, bald fällig, nachfassen
+const TAG_MS = 86400000;
+function seitOfferiert(r) {   // Tage seit «→ Offeriert» laut Verlauf
+  const l = (r.z.log || []).filter((x) => x.id === r.id && x.was === "Status" && x.text.includes("→ Offeriert")).pop();
+  return l ? Math.floor((heute() - Date.parse(l.t)) / TAG_MS) : null;
+}
+function otAufgaben(k) {
+  const bald = k.alle.filter((r) => { const f = fristInfo(r, r.z); return f.offen && f.tage >= 0 && f.tage <= 7; });
+  const nachfassen = k.alle.filter((r) => r.st === "offeriert" && (seitOfferiert(r) ?? 0) > 30).sort((a, b) => seitOfferiert(b) - seitOfferiert(a));
+  return { bald, nachfassen };
+}
+// Pilotkalender: Zwischenbilanz nach dem zweiten, Entscheid nach dem vierten Quartal
+const quartalEnde = (n) => { const m = /Q([1-4])\D*(\d{4})/i.exec(n); return m ? Date.UTC(+m[2], +m[1] * 3, 1) : Infinity; };
+function bilanzFaellig(Q) {
+  if (Q.length >= 4 && heute() >= quartalEnde(Q[3].name)) return ["Entscheid über den Betrieb", "Das Pilotjahr ist vorbei – an der vereinbarten Entscheidungsregel entscheiden."];
+  if (Q.length >= 2 && heute() >= quartalEnde(Q[1].name)) return ["Zwischenbilanz nach zwei Quartalen", "Stand besprechen: Pilot wie geplant weiterführen?"];
+  return null;
+}
+function fazitSatz(k, Q = [], t = rolle.typ) {
   if (!k.alle.length) return "Noch keine Offerte geplant. Sobald ein Quartal erfasst ist, erscheint hier der Stand.";
+  if (t === "ot") {
+    const a = otAufgaben(k);
+    if (!k.ueber.length && !a.bald.length && !a.nachfassen.length) return "Alles im Takt: nichts überfällig, nichts in den nächsten 7 Tagen fällig.";
+    return `${k.ueber.length} Offerten überfällig, ${a.bald.length} in den nächsten 7 Tagen fällig, ${a.nachfassen.length} warten seit über 30 Tagen auf einen Entscheid der Gemeinde.`;
+  }
   if (!k.entsch.length) return `Noch keine Offerte entschieden. ${k.alle.length} Offerten sind geplant, ${k.z.bearbeitung + k.z.offeriert} davon in Arbeit.`;
   return `${k.z.gewonnen} Aufträge gewonnen – erwartet waren rund ${zahl(k.erw)}. Der Pilot liegt ${k.ampel[1]}.`
     + ` Die Liste gewinnt ${pct(k.R.q)} ihrer entschiedenen Offerten – bisher waren es ${pct(k.R.bisher)}.`
-    + (k.ueber.length ? ` ${k.ueber.length} Offerten sind überfällig.` : "");
+    + (t === "vl" && k.ueber.length ? ` ${k.ueber.length} Offerten sind überfällig.` : "");
 }
 const aufgabe = (r, q, z, extra = "") => `<li class="aufgabe">
   <div><button class="link gem-name" type="button" data-cdetail="${esc(r.id)}" data-dq="${esc(q)}">${esc(r.gemeindename)}</button>
     <span class="meta">${esc(q)} · ${esc(r.produktlinie)} · ${chanceText(r.chance)} · ${esc(zustaendig(r))}</span></div>
   <div class="aufgabe-rechts">${statusText(normStatus(z.erg[r.id]))}${fristMarke(r, z)}${extra}${weiterKnoepfe(r, z, q)}</div></li>`;
+const mio = (k) => `CHF ${zahl(k / 1000, 1)} Mio.`;   // k in CHF 1'000
+
+// Stand pro Region – wo muss die Vertriebsleitung eingreifen?
+function regionTabelle(k) {
+  const zeilen = I.regionen.map(([n]) => {
+    const rs = k.alle.filter((r) => zustaendig(r) === n);
+    const g = rs.filter((r) => r.st === "gewonnen").length, v = rs.filter((r) => r.st === "verloren").length;
+    return { n, arbeit: rs.filter((r) => r.st === "bearbeitung" || r.st === "offeriert").length, ueber: rs.filter((r) => fristInfo(r, r.z).ueber).length, g, v };
+  }).sort((a, b) => b.ueber - a.ueber || a.n.localeCompare(b.n, "de"));
+  return { zeilen, html: `<div class="tabelle-wrap"><table class="t"><thead><tr><th scope="col">Region</th><th scope="col" class="n">In Arbeit</th><th scope="col" class="n">Überfällig</th>
+    <th scope="col" class="n">Gewonnen</th><th scope="col" class="n">Gewinnquote</th><th scope="col"><span class="sr-only">Offertliste</span></th></tr></thead><tbody>
+    ${zeilen.map((z) => `<tr><td class="voll"><b>${esc(z.n)}</b></td><td class="n" data-label="In Arbeit">${z.arbeit}</td>
+      <td class="n" data-label="Überfällig">${z.ueber ? `<b style="color:var(--rot)">${z.ueber}</b>` : "0"}</td>
+      <td class="n" data-label="Gewonnen">${z.g}</td><td class="n" data-label="Gewinnquote"><b>${quote(z.g, z.v)}</b></td>
+      <td><button class="mini" type="button" data-region="${esc(z.n)}">Liste</button></td></tr>`).join("")}</tbody></table></div>` };
+}
 
 function zeigeStart() {
   if (!M) return;
-  if (!$("#gemeinde-liste").options.length) $("#gemeinde-liste").innerHTML = GEM.map((g) => `<option value="${esc(g.name)} (${g.kanton})">`).join("");
   const Q = jahrDaten(), k = jahrKennzahlen(Q), t = rolle.typ;
-  const offen = k.alle.filter((r) => r.st === "" || r.st === "bearbeitung" || r.st === "offeriert");
   const sortFrist = (a, b) => (fristInfo(a, a.z).tage ?? 999) - (fristInfo(b, b.z).tage ?? 999) || b.chance - a.chance;
+  const farbe = t === "ot" ? (k.ueber.length ? "#b3261e" : "#1a8a5f") : k.ampel ? k.ampel[0] : "#8a96a3";
   const kopf = `${lies("radar:stand") ? `<p class="klein">Demo-Stand ${esc(lies("radar:stand"))} – simulierter Ablauf.</p>` : ""}
-    <div class="fazit" style="border-left-color:${k.ampel ? k.ampel[0] : "#8a96a3"}">${k.ampel ? `<span class="ampel-punkt" style="background:${k.ampel[0]}"></span>` : ""}<p>${esc(fazitSatz(k, Q))}</p></div>`;
+    <div class="fazit" style="border-left-color:${farbe}">${t === "ot" || k.ampel ? `<span class="ampel-punkt" style="background:${farbe}"></span>` : ""}<p>${esc(fazitSatz(k, Q, t))}</p></div>`;
+  const liste = (rs, leer, extra) => rs.length ? `<ul class="aufgaben">${rs.map((r) => aufgabe(r, r.q, r.z, extra ? extra(r) : "")).join("")}</ul>` : `<p class="klein">${leer}</p>`;
+  const bilanz = bilanzFaellig(Q);
+  const kachelGewonnen = `<div class="kachel"><span class="kachel-titel">Aufträge gewonnen</span><b>${k.z.gewonnen}</b><span>erwartet laut Modell rund ${zahl(k.erw)}</span></div>`;
+  const kachelQuote = `<div class="kachel"><span class="kachel-titel">Gewinnquote der Liste</span><b>${k.R.q === null ? "–" : pct(k.R.q)} <small>bisher</small> ${pct(k.R.bisher)}</b>
+        <span>Ziel: mindestens ${Math.round(I.entscheidRegel.vorsprung * 100)} Prozentpunkte über bisher</span></div>`;
   let inhalt = "";
 
-  if (t === "gl" || t === "vl") {
-    const kacheln = `<div class="drei-kacheln">
-      <div class="kachel"><span class="kachel-titel">Aufträge gewonnen</span><b>${k.z.gewonnen}</b><span>erwartet laut Modell rund ${zahl(k.erw)}</span></div>
-      <div class="kachel"><span class="kachel-titel">Gewinnquote der Liste</span><b>${k.R.q === null ? "–" : pct(k.R.q)} <small>bisher</small> ${pct(k.R.bisher)}</b>
-        <span>Ziel: mindestens ${Math.round(I.entscheidRegel.vorsprung * 100)} Prozentpunkte über bisher</span></div>
-      <div class="kachel"><span class="kachel-titel">Fortschritt Pilotjahr</span><b>${k.entsch.length} <small>von</small> ${k.alle.length}</b><span>Offerten entschieden</span>${stapel(k.z, k.alle.length, false)}</div>
-    </div>`;
-    const entscheide = [];
-    if (k.ueber.length) entscheide.push(`<li><b>${k.ueber.length} Offerten überfällig</b> – das Offert-Team fasst nach.</li>`);
-    if (k.R.stufe === "nein") entscheide.push(`<li><b>Entscheidungsregel aktuell nicht erfüllt</b> – im Zwischenbericht besprechen.</li>`);
-    inhalt = kacheln + `<div class="zwei">
-      <div class="karte"><b class="t">Was braucht einen Entscheid?</b>${entscheide.length ? `<ul class="liste-einfach">${entscheide.join("")}</ul>` : '<p class="klein">Zurzeit nichts – der Pilot läuft nach Plan.</p>'}</div>
-      ${t === "vl" ? `<div class="karte"><b class="t">Einwände der Account Manager</b>${(() => { const e = Q.flatMap((q) => (q.z.log || []).filter((l) => l.was === "Herausgenommen" || l.was === "Hinzugefügt").map((l) => ({ ...l, q: q.name }))).sort((a, b) => (b.n || 0) - (a.n || 0)).slice(0, 5);
-          return e.length ? `<ul class="liste-einfach">${e.map((l) => `<li><b>${esc(l.was)}</b> ${esc(l.text)} <span class="klein">· ${esc(l.wer)} · ${esc(l.q)}</span></li>`).join("")}</ul>` : '<p class="klein">Keine – die Account Manager folgen der Liste.</p>'; })()}</div>`
-        : `<div class="karte"><b class="t">Entscheidungsregel</b><p style="margin:0 0 10px">${esc(I.entscheidRegel.text)}</p>
-            <span style="font-weight:700;color:${k.R.farbe}">● ${esc(k.R.kurz)}</span></div>`}
-    </div>
-    ${t === "gl" ? `<p><button class="knopf sek" type="button" id="bericht-gl">Bericht für die Geschäftsleitung drucken</button></p>` : ""}
-    ${t === "vl" && k.ueber.length ? `<h3>Überfällige Offerten</h3><ul class="aufgaben">${k.ueber.sort(sortFrist).slice(0, 6).map((r) => aufgabe(r, r.q, r.z)).join("")}</ul>` : ""}
+  if (t === "gl") {
+    // Lohnt sich der Pilot? Erfolg, Umsatz, Wachstum
+    const mehr = k.z.gewonnen - k.bisherAuftraege, proJahr = k.wertGew / 5;
+    inhalt = `<h3 class="kachel-gruppe">Erfolg des Pilots</h3>
+    <div class="drei-kacheln">${kachelGewonnen}${kachelQuote}
+      <div class="kachel"><span class="kachel-titel">Mehr Aufträge als bisher</span><b>${k.entsch.length ? (mehr >= 0 ? "+" : "−") + zahl(Math.abs(mehr)) : "–"}</b>
+        <span>${k.entsch.length ? `mit der bisherigen Gewinnquote wären es bei gleich vielen Offerten rund ${zahl(k.bisherAuftraege)} gewesen` : "noch keine Offerte entschieden"}</span></div></div>
+    <h3 class="kachel-gruppe">Umsatz und Wachstum</h3>
+    <div class="drei-kacheln">
+      <div class="kachel"><span class="kachel-titel">Umsatz pro Jahr</span><b>${mio(proJahr)}</b>
+        <span>aus den gewonnenen Aufträgen · Vertragswert über 5 Jahre: ${mio(k.wertGew)}${I.umsatzVorjahrMio ? ` · ≈ ${zahl(proJahr / 10 / I.umsatzVorjahrMio, 1)} % des Umsatzes 2025 (CHF ${I.umsatzVorjahrMio} Mio.)` : ""}</span></div>
+      <div class="kachel"><span class="kachel-titel">Neue Kundinnen</span><b>${k.neuGemeinden} <small>Gemeinden</small></b>
+        <span>haben zum ersten Mal ein Gemanda-Produkt gekauft${k.neuPlaetze ? ` – ${k.neuPlaetze} davon über die Plätze für Neukunden` : ""}</span></div>
+      <div class="kachel"><span class="kachel-titel">Bestehende Kundinnen</span><b>${k.bestandGew} <small>Aufträge</small></b>
+        <span>bei Gemeinden, die schon Gemanda-Kundin sind – Schritt zum Gesamtpartner (Strategie 2030)</span></div></div>
 `;
-  } else if (t === "ot") {
-    const vorrat = zaehle(offen);
-    const dringend = offen.filter((r) => fristInfo(r, r.z).ueber || fristInfo(r, r.z).bald).sort(sortFrist);
+  } else if (t === "vl") {
+    // Läuft der Pilot sauber – und wo muss ich eingreifen?
+    const reg = regionTabelle(k);
+    const entscheide = [];
+    if (bilanz) entscheide.push(`<li><b>${esc(bilanz[0])}</b> für die Geschäftsleitung vorbereiten.</li>`);
+    if (k.R.stufe === "nein") entscheide.push(`<li><b>Entscheidungsregel zurzeit nicht erfüllt</b> – Ursachen klären, bevor die Geschäftsleitung fragt.</li>`);
+    reg.zeilen.filter((z) => z.ueber >= 3).slice(0, 3).forEach((z) => entscheide.push(`<li><b>${esc(z.n)}: ${z.ueber} Offerten überfällig</b> – mit dem Account Manager klären.</li>`));
+    inhalt = `<div class="drei-kacheln">${kachelGewonnen}${kachelQuote}
+      <div class="kachel${k.ueber.length ? " rot" : ""}"><span class="kachel-titel">Überfällig</span><b>${k.ueber.length}</b><span>Frist verpasst, noch nicht offeriert</span></div></div>
+    <div class="karte"><b class="t">Wo eingreifen?</b>${entscheide.length ? `<ul class="liste-einfach">${entscheide.join("")}</ul>` : '<p class="klein">Zurzeit nichts – der Pilot läuft nach Plan.</p>'}</div>
+    <h3>Stand pro Region</h3>${reg.html}`;
+  } else {
+    // Was muss ich heute tun?
+    const a = otAufgaben(k);
+    const dringend = [...k.ueber, ...a.bald.filter((r) => !k.ueber.includes(r))].sort(sortFrist);
     inhalt = `<div class="drei-kacheln">
       <div class="kachel${k.ueber.length ? " rot" : ""}"><span class="kachel-titel">Überfällig</span><b>${k.ueber.length}</b><span>Frist verpasst, noch nicht offeriert</span></div>
-      <div class="kachel"><span class="kachel-titel">In Arbeit</span><b>${vorrat[""] + vorrat.bearbeitung}</b><span>${vorrat[""]} geplant, ${vorrat.bearbeitung} in Bearbeitung</span></div>
-      <div class="kachel"><span class="kachel-titel">Warten auf Entscheid</span><b>${vorrat.offeriert}</b><span>offeriert, die Gemeinde entscheidet</span></div></div>
-    <h3>Überfällig und in den nächsten 14 Tagen fällig</h3>
-    ${dringend.length ? `<ul class="aufgaben">${dringend.slice(0, 10).map((r) => aufgabe(r, r.q, r.z)).join("")}</ul>` : '<p class="klein">Nichts dringend.</p>'}
+      <div class="kachel"><span class="kachel-titel">Bald fällig</span><b>${a.bald.length}</b><span>Frist in den nächsten 7 Tagen</span></div>
+      <div class="kachel"><span class="kachel-titel">Nachfassen</span><b>${a.nachfassen.length}</b><span>offeriert seit über 30 Tagen, noch kein Entscheid</span></div></div>
+    <h3>Überfällig und bald fällig</h3>
+    ${liste(dringend.slice(0, 10), "Nichts dringend.")}
+    <h3>Nachfassen bei der Gemeinde</h3>
+    ${liste(a.nachfassen.slice(0, 8), "Keine Offerte wartet länger als 30 Tage.", (r) => `<span class="frist gelb">offeriert vor ${seitOfferiert(r)} Tagen</span>`)}
     <p><button class="knopf" type="button" data-zum="liste">Zur Offertliste</button></p>`;
   }
   $("#start").innerHTML = kopf + inhalt;
@@ -282,12 +340,6 @@ $("#demo-pop").addEventListener("click", async (e) => {
     return;
   }
   if (e.target.id === "zuruecksetzen") { demoMenue(false); if (await setzeZurueck()) { zeigeDemoLeiste(); zeigeStart(); } }
-});
-$("#tab-start").addEventListener("change", (e) => {
-  if (e.target.id !== "start-suche") return;
-  const m = /^(.*) \(([A-Z]{2})\)$/.exec(e.target.value.trim());
-  const g = m ? GEM.find((x) => x.name === m[1] && x.kanton === m[2]) : GEM.find((x) => x.name.toLowerCase() === e.target.value.trim().toLowerCase());
-  if (g) { oeffneProfil(g.bfs); e.target.value = ""; }
 });
 
 // ------------------------------------------------------------ Einführung pro Rolle
@@ -337,7 +389,8 @@ document.addEventListener("click", (e) => {
     aktualisiereAlles();
     return;
   }
-  if (e.target.id === "bericht-gl") { document.body.classList.add("druck-cockpit"); print(); document.body.classList.remove("druck-cockpit"); return; }
+  const rg = e.target.closest("[data-region]");   // Stand pro Region → Offertliste dieser Region
+  if (rg) { $("#f-zust").value = rg.dataset.region; waehleTab($("#t-liste")); if (quartal.rows.length) zeigeListe(); scrollTo(0, 0); return; }
   const oq = e.target.closest("[data-oeffne-q]");
   if (oq) { zeigeQuartal(oq.dataset.oeffneQ); waehleTab($("#t-liste")); scrollTo(0, 0); return; }
   const zum = e.target.closest("[data-zum]");

@@ -405,6 +405,7 @@ dialog.seitenblatt textarea{width:100%;margin-top:6px}
 .fazit{display:flex;gap:12px;align-items:flex-start;background:var(--flaeche);border:1px solid var(--linie);border-left:6px solid #8a96a3;border-radius:var(--r-m);padding:16px 18px;margin:14px 0 18px;box-shadow:var(--schatten)}
 .fazit p{margin:0;font-size:18px;line-height:1.45}
 .ampel-punkt{width:14px;height:14px;border-radius:50%;flex:none;margin-top:6px}
+.kachel-gruppe{margin:18px 0 8px}
 .drei-kacheln{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px}
 .kachel{background:var(--flaeche);border:1px solid var(--linie);border-radius:var(--r-m);padding:16px 18px;box-shadow:var(--schatten);display:flex;flex-direction:column;gap:4px}
 .kachel-titel{font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--grau)}
@@ -478,3 +479,9 @@ details.daten[open] summary{border-bottom:1px solid var(--linie)}
 
 /* Vorauswahl der Account Manager in der Übersicht */
 .aufruf.erledigt{background:var(--gruen-h);border-color:var(--gruen-rand);border-left-color:var(--gruen)}
+
+/* Cockpit: Gewinnquote-Tabellen untereinander, gleiche Spaltenbreiten */
+.untereinander{display:grid;gap:16px;margin-top:20px}
+.untereinander table.t{table-layout:fixed;width:100%}
+.untereinander table.t th:first-child{width:40%}
+.untereinander table.t th.n{text-align:right}

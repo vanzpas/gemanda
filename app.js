@@ -48,7 +48,7 @@ function zustandVon(name) {
 let rolle = lies("radar:rolle") || { typ: "vl", am: "" };
 if (!["vl", "ot", "gl"].includes(rolle.typ)) rolle = { typ: "vl", am: "" };
 const REGION_VON = Object.fromEntries(I.regionen.flatMap(([n, k]) => k.map((x) => [x, n])));
-const zustaendig = (r) => (r.einwohner > I.keyAccountAb ? "Key Account" : REGION_VON[r.kanton] || "Key Account");
+const zustaendig = (r) => REGION_VON[r.kanton] || "–";   // zuständig ist die Region des Kantons
 const rolleText = () => I.rollen[rolle.typ];
 // Wer was darf, regelt im Betrieb das Login (Stufe B). Im MVP darf jede Rolle alles;
 // diese Stelle ist der Anschluss für die Rechte aus dem Login.
@@ -173,7 +173,6 @@ function zeigeQuartal(name) {
   $("#meldungen").innerHTML = "";
   $("#kap").value = zustand.kap; $("#entd").value = zustand.entd;
   $("#quartal-titel").textContent = "Offertliste · " + name;
-  $("#quartal-quelle").textContent = `${roh.length} Opportunitäten · ${eintrag.quelle}`;
   $("#quartal-wahl").innerHTML = register().map((q) => `<option ${q.name === name ? "selected" : ""}>${esc(q.name)}</option>`).join("");
   pruefeMix(quartal.rows);
   zeigeListe();
@@ -267,18 +266,11 @@ const PLATZ = { liste: ["liste", "Liste"], entd: ["entd", "Platz für Neukunden"
 function zeigeListe() {
   const { sortiert, kap, frei } = auswahl();
   const drin = sortiert.filter((r) => DRIN.has(r.status));
-  const erwAuf = drin.reduce((s, r) => s + r.chance, 0);
-  const zufall = (frei.reduce((s, r) => s + r.chance, 0) / Math.max(1, frei.length)) * drin.length;
   const nk = sortiert.filter((r) => r.status === "entd").length;
   const n10 = frei.filter((r) => r.status === "unter").slice(0, 10);
   $("#plus10").textContent = `10 Offerten mehr brächten ≈ ${zahl(n10.reduce((s, r) => s + r.chance, 0), 1)} Aufträge mehr.`;
-  const zaehl = Object.fromEntries(STATUS.map(([k]) => [k, drin.filter((r) => normStatus(zustand.erg[r.id]) === k).length]));
-  const entsch = zaehl.gewonnen + zaehl.verloren;
-
-  $("#kpis").innerHTML = `
-    <div class="kpi haupt"><b>≈ ${zahl(erwAuf)} Aufträge</b><span>erwartet laut Modell – statt ≈ ${zahl(zufall)} bei zufälliger Auswahl</span></div>
-    <div class="kpi"><b>${drin.length} von ${quartal.rows.length}</b><span>Opportunitäten werden offeriert, davon ${nk} auf Plätzen für Neukunden</span></div>
-    <div class="kpi"><b>${zaehl.gewonnen} gewonnen</b><span>${entsch} von ${drin.length} entschieden${entsch ? ` · Gewinnquote ${pct(zaehl.gewonnen / entsch)}` : ""}</span>${stapel(zaehl, drin.length, false)}</div>`;
+  // Ein Satz sagt, was diese Liste ist – Kennzahlen stehen in der Übersicht
+  $("#quartal-quelle").textContent = `${drin.length} von ${quartal.rows.length} Opportunitäten werden offeriert, davon ${nk} auf Plätzen für Neukunden.`;
 
   const ansicht = $("#ansicht .an").dataset.v, q = $("#suche").value.trim().toLowerCase();
   const fst = $("#f-status").value, fz = $("#f-zust").value;
@@ -504,34 +496,21 @@ function zeigeCockpit() {
   if (!M) return;
   const Q = jahrDaten(), alle = Q.flatMap((q) => q.drin), z = zaehle(alle);
   const entsch = alle.filter((r) => r.st === "gewonnen" || r.st === "verloren");
-  const erwEntsch = entsch.reduce((s, r) => s + r.chance, 0), zufall = entsch.length * M.kennzahlen.ja_anteil;
-  const prognose = alle.reduce((s, r) => s + r.chance, 0);
   const gewonnen = alle.filter((r) => r.st === "gewonnen");
   const wertGew = gewonnen.reduce((s, r) => s + r.wert, 0);
-  const plan = Q.reduce((s, q) => s + (+q.z.kap || 80), 0);
-  const ueber = alle.filter((r) => fristInfo(r, r.z).ueber).length;
-  const stand = lies("radar:stand");
 
   // Woher kommen die Offerten der Liste – und wie oft gewinnen sie?
   const gruppe = (r) => r.status === "entd" ? "Plätze für Neukunden" : r.status === "am" ? "von Account Managern hinzugefügt" : "nach Gewinnchance";
   const gruppen = ["nach Gewinnchance", "Plätze für Neukunden", "von Account Managern hinzugefügt"].map((n) => [n, alle.filter((r) => gruppe(r) === n)]).filter(([, rs]) => rs.length);
   const regel = regelStand(entsch);
-  // Ampel: gewonnen gegenüber Erwartung laut Modell (für die entschiedenen Offerten)
-  const verh = erwEntsch ? z.gewonnen / erwEntsch : null;
-  const ampel = verh === null ? null : verh >= 0.9 ? ["#3fcf8e", "im Plan"] : verh >= 0.75 ? ["#f0c04a", "knapp unter Plan"] : ["#ff7b72", "unter Plan"];
-  const fz = $("#c-zust")?.value ?? "";
   const verlauf = Q.flatMap((q) => (q.z.log || []).map((l) => ({ ...l, q: q.name }))).sort((a, b) => (b.n || 0) - (a.n || 0) || b.t.localeCompare(a.t)).slice(0, 40);
   const zeileErg = (n, rs, klasse = "") => { const g = rs.filter((r) => r.st === "gewonnen").length, v = rs.filter((r) => r.st === "verloren").length;
-    return `<tr class="${klasse}"><td class="voll"><b>${n}</b></td><td class="n" data-label="offeriert">${rs.length}</td><td class="n" data-label="gewonnen">${g}</td><td class="n" data-label="verloren">${v}</td><td class="n" data-label="Gewinnquote"><b>${quote(g, v)}</b></td></tr>`; };
-
-  const fst = $("#c-status")?.value ?? "offen";
-  const laufend = alle.filter((r) => !fz || zustaendig(r) === fz).filter((r) => fst === "offen" ? (r.st === "bearbeitung" || r.st === "offeriert") : fst === "alle" ? true : (r.st || "geplant") === fst)
-    .sort((a, b) => sortQ(a.q) - sortQ(b.q) || b.chance - a.chance);
+    const off = rs.filter((r) => r.st === "offeriert" || r.st === "gewonnen" || r.st === "verloren").length;
+    return `<tr class="${klasse}"><td class="voll"><b>${n}</b></td><td class="n" data-label="offeriert">${off}</td><td class="n" data-label="gewonnen">${g}</td><td class="n" data-label="verloren">${v}</td><td class="n" data-label="Gewinnquote"><b>${quote(g, v)}</b></td></tr>`; };
 
   if (rolle.typ !== "vl" || !Q.length) { $("#cockpit").innerHTML = ""; return; }
   $("#cockpit").innerHTML = `
-    <div class="cockpit-kopf"><h3>Pilotjahr im Detail</h3>
-      <button class="knopf sek klein-k" type="button" id="bericht">Bericht für die Geschäftsleitung drucken</button></div>
+    <div class="cockpit-kopf"><h3>Pilotjahr im Detail</h3></div>
     <div class="tabelle-wrap"><table class="t"><thead><tr><th scope="col">Quartal</th><th scope="col">Stand</th>
       ${STATUS.map(([, n]) => `<th scope="col" class="n">${n.replace(" – Entscheid offen", "")}</th>`).join("")}<th scope="col" class="n">Gewinnquote</th><th scope="col" class="n">Erwartet<span class="th-sub">laut Modell</span></th><th scope="col"></th></tr></thead><tbody>
       ${Q.map((q) => { const zz = zaehle(q.drin);
@@ -544,16 +523,16 @@ function zeigeCockpit() {
     </tbody></table></div>
     ${stapel(z, alle.length, true).replace(/^<div class="stapel"[^]*?<\/div>/, "")}
 
-    <div class="zwei" style="margin-top:20px">
+    <div class="untereinander">
       <div class="karte"><b class="t">Gewinnquote der Liste – ganzes Pilotjahr</b>
-        <table class="t"><thead><tr><th scope="col">Offeriert …</th><th scope="col" class="n">offeriert</th><th scope="col" class="n">gewonnen</th><th scope="col" class="n">verloren</th><th scope="col" class="n">Gewinnquote</th></tr></thead><tbody>
+        <table class="t"><thead><tr><th scope="col">Auf die Liste gekommen</th><th scope="col" class="n">offeriert</th><th scope="col" class="n">gewonnen</th><th scope="col" class="n">verloren</th><th scope="col" class="n">Gewinnquote</th></tr></thead><tbody>
         ${gruppen.map(([n, rs]) => zeileErg(n, rs)).join("")}
         <tr class="unter"><td class="voll"><b>Bisher</b> <span class="klein">2017–2025, nach Erfahrung</span></td><td class="n" data-label="offeriert">–</td><td class="n" data-label="gewonnen">–</td><td class="n" data-label="verloren">–</td><td class="n" data-label="Gewinnquote"><b>${pct(regel.bisher)}</b></td></tr></tbody></table>
         <div class="regel" style="border-left-color:${regel.farbe}"><b>Entscheidungsregel:</b> ${esc(I.entscheidRegel.text)}<br><span style="color:${regel.farbe};font-weight:700">● ${esc(regel.text)}</span></div></div>
       <div class="karte"><b class="t">Gewinnquote nach Gemeindetyp</b>
         <table class="t"><thead><tr><th scope="col">Typ</th><th scope="col" class="n">offeriert</th><th scope="col" class="n">gewonnen</th><th scope="col" class="n">verloren</th><th scope="col" class="n">Gewinnquote</th></tr></thead><tbody>
         ${["A", "B", "C", "D"].map((t) => zeileErg(chip(t), alle.filter((r) => r.gemeindetyp === t))).join("")}</tbody></table>
-        <p class="klein" style="margin-top:12px">Geschätzter Wert der gewonnenen Aufträge: <b>${chf(wertGew)}</b> über 5 Jahre (≈ ${chf(wertGew / 5)} pro Jahr), davon ${gewonnen.filter((r) => r.bestandskunde === "nein").length} Neukunden.</p></div>
+        <p class="klein" style="margin-top:12px">Geschätzter Wert der gewonnenen Aufträge: <b>${mio(wertGew)}</b> über 5 Jahre (≈ ${mio(wertGew / 5)} pro Jahr), ${gewonnen.filter((r) => r.bestandskunde === "nein").length} davon bei Neukunden.</p></div>
     </div>
 
     <h3>Verlauf: wer hat wann was geändert</h3>
@@ -582,6 +561,15 @@ const DEMO_STAENDE = [
   ["2027-09-30", "30. September", "Q3 läuft, Q4 beginnt"],
   ["2027-12-31", "31. Dezember", "Jahresbilanz, Q4 läuft noch"],
 ];
+// Beispiel-Notizen für den Demo-Verlauf – ohne Personendaten
+const DEMO_NOTIZEN = [
+  "Gemeinderat entscheidet an der nächsten Sitzung.",
+  "Rückfragen zur Datenübernahme beantwortet.",
+  "Präsentation vor Ort mit der Gemeindeverwaltung vereinbart.",
+  "Gemeinde vergleicht noch zwei weitere Angebote.",
+  "Unterlagen zur E-ID-Anbindung nachgereicht.",
+  "Budget ist im Voranschlag eingestellt.",
+];
 function entferne(k) { ERSATZ.delete(k); try { localStorage.removeItem(k); } catch (e) { /* egal */ } }
 // Löscht Quartale und Bearbeitungsstand – Rolle, Einführung und Darstellung bleiben
 function loescheStand() {
@@ -603,21 +591,37 @@ async function ladeDemoJahr(standIso = "2027-09-30") {
     schreib("radar:rows:" + q.name, roh.map((r) => Object.fromEntries(SP.map((k) => [k, r[k]]))));
     reg.push({ name: q.name, quelle: "Demo-Pilotjahr: 320 bisherige Offerten als Opportunitäten" });
     const z = leerZustand();
-    let nr = qi * 1000;   // Demo-Einträge: kleine Nummern, echte Änderungen stehen darüber
     const begonnen = S >= freigabe, e = (S - freigabe) / TAG, fertig = begonnen && e >= 170;
+    // Demo-Verlauf: Einträge in zeitlicher Reihenfolge; ihre Nummer (Sekunden) liegt unter echten Änderungen (Millisekunden)
+    const eintrag = (ms, h, wer, was, text, id) => { const t = iso(ms, h); z.log.push({ t, n: Math.round(Date.parse(t) / 1000), wer, was, text, id }); };
     if (begonnen) {
-      z.log.push({ t: iso(freigabe), n: ++nr, wer: I.rollen.vl, was: "Quartal gestartet", text: `${q.name}: 80 Offerten, davon 10 Plätze für Neukunden`, id: "" });
-      // Fortschritt nach Tagen seit Start: zuerst bearbeitet, dann offeriert, dann entschieden
+      eintrag(freigabe, 8, I.rollen.vl, "Quartal gestartet", `${q.name}: 80 Offerten, davon 10 Plätze für Neukunden`, "");
+      // Fortschritt nach Tagen seit Start: zuerst bearbeitet, dann offeriert, dann entschieden.
+      // Aus derselben Zufallszahl p folgt, an welchem Tag eine Offerte den nächsten Schritt erreicht.
       const entschieden = fertig ? 1 : clamp((e - 40) / 110) * 0.95, offeriert = clamp((e - 15) / 90), bearbeitet = clamp(e / 30);
       const ausgang = Object.fromEntries(roh.map((r) => [r.id, r._ergebnis === "ja" ? "gewonnen" : "verloren"]));
       auswahlFuer(roh.map(rechne), z).sortiert.filter((r) => DRIN.has(r.status)).forEach((r) => {
-        const p = zufallVon(r.id);
+        const p = zufallVon(r.id), h = 8 + Math.floor(p * 9), name = r.gemeindename, am = "AM " + zustaendig(r);
         const st = p < entschieden ? ausgang[r.id] : p < offeriert ? "offeriert" : p < bearbeitet ? "bearbeitung" : "";
         if (st) z.erg[r.id] = st;
-        z.frist[r.id] = new Date(freigabe + (21 + Math.floor(zufallVon(r.id + "f") * 60)) * TAG).toISOString().slice(0, 10);
+        const frist = freigabe + (21 + Math.floor(zufallVon(r.id + "f") * 60)) * TAG;
+        z.frist[r.id] = new Date(frist).toISOString().slice(0, 10);
+        const [fj, fm, ft] = z.frist[r.id].split("-");
+        eintrag(freigabe + TAG, h, I.rollen.ot, "Frist", `${name}: ${+ft}.${+fm}.${fj.slice(2)}`, r.id);
+        if (!st) return;
+        const tagB = Math.floor(p * 30), tagO = Math.floor(15 + p * 90), tagE = Math.floor(40 + (p / 0.95) * 110);
+        eintrag(freigabe + tagB * TAG, h, I.rollen.ot, "Status", `${name}: Geplant → In Bearbeitung`, r.id);
+        if (st === "bearbeitung") return;
+        eintrag(freigabe + tagO * TAG, h, I.rollen.ot, "Status", `${name}: In Bearbeitung → Offeriert – Entscheid offen`, r.id);
+        // Bei jeder dritten offerierten Offerte hält der Account Manager etwas fest
+        if (zufallVon(r.id + "n") < 0.35 && tagO + 6 <= e) {
+          const text = DEMO_NOTIZEN[Math.floor(zufallVon(r.id + "t") * DEMO_NOTIZEN.length)];
+          (z.notiz[r.id] = z.notiz[r.id] || []).push({ t: iso(freigabe + (tagO + 6) * TAG, h), wer: am, text });
+          eintrag(freigabe + (tagO + 6) * TAG, h, am, "Notiz", `${name}: ${text}`, r.id);
+        }
+        if (st === "offeriert") return;
+        eintrag(freigabe + Math.min(tagE, 168) * TAG, h, am, "Status", `${name}: Offeriert – Entscheid offen → ${STATUS_NAME[st]}`, r.id);
       });
-      const n = Object.keys(z.erg).length;
-      if (n) z.log.push({ t: iso(S, 7), n: qi * 1000 + 800, wer: I.rollen.ot, was: "Status nachgeführt", text: `${n} Offerten (Demo)`, id: "" });
     }
     schreib("radar:" + q.name, z);
   });
@@ -759,7 +763,6 @@ $("#cockpit").addEventListener("click", (e) => {
   if (q) { zeigeQuartal(q.dataset.oeffne); waehleTab($("#t-liste")); scrollTo(0, 0); return; }
   if (e.target.id === "c-mehr") { cZeigen += 50; zeigeCockpit(); }
   const d = e.target.closest("[data-cdetail]"); if (d) oeffneDetail(d.dataset.dq, d.dataset.cdetail);
-  if (e.target.id === "bericht") { document.body.classList.add("druck-cockpit"); print(); document.body.classList.remove("druck-cockpit"); }
 });
 $("#export").addEventListener("click", exportiere);
 $("#datei").addEventListener("change", (e) => leseDatei(e.target.files[0]));

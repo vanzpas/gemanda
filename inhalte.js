@@ -31,6 +31,9 @@ window.INHALT = {
     ],
   },
 
+  // Umsatz der Gemanda AG 2025 laut Case (CHF Mio.) – Grösse für die Einordnung in der Übersicht der Geschäftsleitung
+  umsatzVorjahrMio: 64,
+
   datenhinweis:
     "Kennzahlen für den Unterricht verändert – keine Aussagen über einzelne Gemeinden. " +
     "Gemeindename, BFS-Nummer, Kanton und Sprachgebiet sind echt; Gemanda AG und alle Offerten sind frei erfunden.",
@@ -131,11 +134,9 @@ window.INHALT = {
     vl: "Vertriebsleitung",
     gl: "Geschäftsleitung",
   },
-  // 11 Account Manager wie im Case, davon 2 für die Romandie. Zuständig nach Kanton;
-  // grosse Gemeinden betreut der Key Account. Keine Personennamen – Regionen statt Personen.
-  keyAccountAb: 20000,
+  // 10 Regionen, je ein Account Manager. Zuständig nach Kanton.
+  // Keine Personennamen – Regionen statt Personen.
   regionen: [
-    ["Key Account", []],
     ["Zürich", ["ZH"]],
     ["Ostschweiz", ["SG", "AR", "AI", "GL"]],
     ["Thurgau und Schaffhausen", ["TG", "SH"]],
@@ -156,18 +157,18 @@ window.INHALT = {
   // Kurze Einführung pro Rolle (erscheint beim ersten Besuch, jederzeit über «So funktioniert's»)
   hilfe: {
     ot: ["Offert-Team", [
-      "<b>Übersicht</b> zeigt, was überfällig ist und was in den nächsten zwei Wochen fällig wird.",
+      "<b>Übersicht</b> zeigt, was überfällig ist, was in den nächsten 7 Tagen fällig wird und wo ihr bei der Gemeinde nachfassen solltet.",
       "<b>Offertliste:</b> Status direkt in der Liste nachführen. Mit «Region» und «Status» findet ihr eure Fälle schnell.",
       "<b>Details</b> zu jeder Offerte: Begründung, Offertwert, Frist, Notizen und Verlauf.",
     ]],
     vl: ["Vertriebsleitung", [
-      "<b>Übersicht</b> zeigt, was euren Entscheid braucht: Verzug und Einwände der Account Manager.",
+      "<b>Übersicht</b> zeigt, wo ihr eingreifen solltet: Stand pro Region und Verzug.",
       "<b>Offertliste:</b> vor Beginn des Quartals die Anzahl Offerten und Plätze für Neukunden festlegen (unter «Einstellungen und Daten») und die Liste mit den Account Managern besprechen.",
-      "<b>Übersicht:</b> dazu das Pilotjahr im Detail – Fortschritt pro Quartal, Gewinnquote, Verlauf und Bericht.",
+      "<b>Übersicht:</b> dazu das Pilotjahr im Detail – Fortschritt pro Quartal, Gewinnquote und Verlauf.",
     ]],
     gl: ["Geschäftsleitung", [
-      "<b>Übersicht:</b> ein Satz, drei Zahlen und eine Ampel – liegt der Pilot im Plan?",
-      "<b>Offertliste und Gemeinden</b> sehen für alle gleich aus – nur die Übersicht ist auf euch zugeschnitten. Den Bericht druckt ihr in der Übersicht.",
+      "<b>Übersicht:</b> ein Satz mit Ampel und sechs Zahlen – liegt der Pilot im Plan, was bringt er an Umsatz, und wie viele neue Kundinnen gewinnen wir?",
+      "<b>Offertliste und Gemeinden</b> sehen für alle gleich aus – nur die Übersicht ist auf euch zugeschnitten.",
       "<b>So rechnet der Radar:</b> woher die Zahlen kommen und wo ihre Grenzen liegen.",
     ]],
   },
