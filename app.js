@@ -706,7 +706,7 @@ $("#rolle-wahl").addEventListener("change", (e) => {
   schreib("radar:rolle", rolle);
   baueRollenwahl();
   if (quartal.rows.length) zeigeListe();
-  zeigeCockpit(); zeigeStart(); zeigeHilfe(false);
+  zeigeCockpit(); zeigeStart();
 });
 baueRollenwahl();
 

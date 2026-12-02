@@ -342,20 +342,6 @@ $("#demo-pop").addEventListener("click", async (e) => {
   if (e.target.id === "zuruecksetzen") { demoMenue(false); if (await setzeZurueck()) { zeigeDemoLeiste(); zeigeStart(); } }
 });
 
-// ------------------------------------------------------------ Einführung pro Rolle
-function zeigeHilfe(erzwingen) {
-  const schluessel = "radar:hilfe:" + rolle.typ;
-  if (!erzwingen && lies(schluessel)) return;
-  const [titel, schritte] = I.hilfe[rolle.typ];
-  $("#hilfe-inhalt").innerHTML = `<form method="dialog"><p class="klein">So funktioniert's</p><h2 id="hilfe-titel">Der Radar für ${esc(titel)}</h2>
-    <ol class="hilfe-schritte">${schritte.map((s) => `<li>${s}</li>`).join("")}</ol>
-    <p class="klein">Die Rolle wählt ihr in der Übersicht oben links («Übersicht für»). Sie ändert nur die Übersicht – Offertliste, Gemeinden und «So rechnet der Radar» sind für alle gleich. Im Betrieb ergibt sich die Rolle aus dem Login.</p>
-    <div class="knoepfe"><button class="knopf" type="submit">Verstanden</button></div></form>`;
-  schreib(schluessel, true);
-  const d = $("#hilfe"); if (!d.open) d.showModal();
-}
-$("#hilfe-knopf").addEventListener("click", () => zeigeHilfe(true));
-
 // ------------------------------------------------------------ Seitenblätter schliessen
 // Mit ×, Esc oder einem Klick daneben – das Blatt fährt kurz wieder hinaus
 function schliesseBlatt(d) {
@@ -364,7 +350,7 @@ function schliesseBlatt(d) {
   d.classList.add("zu");
   setTimeout(() => { d.classList.remove("zu"); d.close(); }, 180);
 }
-["#detail", "#profil", "#hilfe"].forEach((sel) => {
+["#detail", "#profil"].forEach((sel) => {
   const d = $(sel);
   d.addEventListener("click", (e) => {   // ein Klick auf den abgedunkelten Hintergrund trifft das Dialog-Element selbst
     if (e.target !== d) return;
@@ -407,4 +393,4 @@ $("#liste").addEventListener("am-entscheid", (e) => {
 });
 
 // Starten
-start().then(() => { zeigeStart(); zeigeDemoLeiste(); zeigeHilfe(false); });
+start().then(() => { zeigeStart(); zeigeDemoLeiste(); });

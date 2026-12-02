@@ -154,25 +154,6 @@ window.INHALT = {
     text: "Der Pilot gilt als erfolgreich, wenn die Offerten der Liste nach vier Quartalen mindestens 5 Prozentpunkte öfter gewonnen werden als bisher (2017–2025 rund 17 %, ausgewählt nach Erfahrung).",
   },
 
-  // Kurze Einführung pro Rolle (erscheint beim ersten Besuch, jederzeit über «So funktioniert's»)
-  hilfe: {
-    ot: ["Offert-Team", [
-      "<b>Übersicht</b> zeigt, was überfällig ist, was in den nächsten 7 Tagen fällig wird und wo ihr bei der Gemeinde nachfassen solltet.",
-      "<b>Offertliste:</b> Status direkt in der Liste nachführen. Mit «Region» und «Status» findet ihr eure Fälle schnell.",
-      "<b>Details</b> zu jeder Offerte: Begründung, Offertwert, Frist, Notizen und Verlauf.",
-    ]],
-    vl: ["Vertriebsleitung", [
-      "<b>Übersicht</b> zeigt, wo ihr eingreifen solltet: Stand pro Region und Verzug.",
-      "<b>Offertliste:</b> vor Beginn des Quartals die Anzahl Offerten und Plätze für Neukunden festlegen (unter «Einstellungen und Daten») und die Liste mit den Account Managern besprechen.",
-      "<b>Übersicht:</b> dazu das Pilotjahr im Detail – Fortschritt pro Quartal, Gewinnquote und Verlauf.",
-    ]],
-    gl: ["Geschäftsleitung", [
-      "<b>Übersicht:</b> ein Satz mit Ampel und sechs Zahlen – liegt der Pilot im Plan, was bringt er an Umsatz, und wie viele neue Kundinnen gewinnen wir?",
-      "<b>Offertliste und Gemeinden</b> sehen für alle gleich aus – nur die Übersicht ist auf euch zugeschnitten.",
-      "<b>So rechnet der Radar:</b> woher die Zahlen kommen und wo ihre Grenzen liegen.",
-    ]],
-  },
-
   // So läuft das Pilotjahr (Cockpit)
   pilotSchritte: [
     "<b>Ein Jahr, vier Quartale:</b> Q1 bis Q4 2027, je 80 Offerten – rund 320 Offerten. Das reicht, damit Zufallsschwankungen (etwa ±5 Aufträge pro Quartal) das Ergebnis nicht verdecken, und auch spät entscheidende Gemeinden fliessen ein.",

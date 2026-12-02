@@ -421,8 +421,6 @@ dialog.seitenblatt textarea{width:100%;margin-top:6px}
 .aufgabe-rechts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .aufgabe-rechts .frist{margin:0}
 .aufruf{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;background:var(--blau-h);border:1px solid var(--blau-rand);border-left:6px solid var(--blau);border-radius:var(--r-m);padding:14px 18px;margin:0 0 16px}
-.hilfe-schritte{padding-left:22px}.hilfe-schritte li{margin-bottom:10px}
-#hilfe form{padding:24px}
 
 @media (max-width:1024px){.board{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:760px){
