@@ -84,7 +84,7 @@ window.INHALT = {
      "Typ in jeder Zeile; Ansicht «Gemeinden» mit Produktempfehlung und Handlung pro Typ",
      "Produkt nach Grösse oder Bauchgefühl empfehlen – an allen Gemeinden dasselbe verkaufen"],
     ["Typ C: 28 % aller Gemeinden, aber nur 11 % der Offerten – und 32 % gewonnen; gut die Hälfte in der Romandie",
-     "Filter «Kampagne: Typ C ohne Offerte» und Hinweis Romandie",
+     "Ansicht «Gemeinden»: Filter Typ C und «Noch nie offeriert», Hinweis Romandie",
      "Weiter vor allem in Zentrums- und Agglomerationsgemeinden offerieren, wo wir seltener gewinnen"],
     ["Gewinnchance pro Fall (Schritt 5): mit der Liste rund 34 statt rund 14 Aufträge aus 80 Offerten, je nach Aufteilung 34 bis 37",
      "Offertliste, sortiert nach Gewinnchance, Schnitt bei 80 Offerten",

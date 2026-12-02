@@ -785,8 +785,6 @@ addEventListener("drop", (e) => { e.preventDefault(); zieh = 0; document.body.cl
 ["#g-typ", "#g-sprache", "#g-kanton", "#g-status", "#g-suche"].forEach((s) => $(s).addEventListener("input", () => { gZeigen = 100; zeigeGemeinden(); }));
 $("#g-mehr").addEventListener("click", () => { gZeigen += 200; zeigeGemeinden(); });
 const gFilter = (typ, status) => { $("#g-typ").value = typ; $("#g-status").value = status; $("#g-sprache").value = ""; $("#g-kanton").value = ""; $("#g-suche").value = ""; gZeigen = 100; zeigeGemeinden(); };
-$("#kampagne").addEventListener("click", () => gFilter("C", "nie"));
-$("#crosssell").addEventListener("click", () => gFilter("", "kunde"));
 $("#gemeinden").addEventListener("click", (e) => { if (e.target.id === "g-zurueck") gFilter("", ""); });
 // Info-Hinweise: Maus, Tippen (Handy) und Tastatur
 function zeigeTip(i) {
