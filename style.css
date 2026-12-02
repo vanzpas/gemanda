@@ -377,6 +377,11 @@ table.kompakt .begr{max-width:380px}
 /* Seitenblatt (Details, Profil) */
 dialog.seitenblatt{margin:0 0 0 auto;height:100vh;max-height:100vh;width:min(560px,100%);max-width:100%;border-radius:var(--r-l) 0 0 var(--r-l);overflow:auto}
 dialog.seitenblatt>div{padding:22px 24px 32px}
+dialog.seitenblatt[open]{animation:blatt-rein .22s ease-out}
+dialog.seitenblatt.zu{animation:blatt-raus .18s ease-in forwards}
+@keyframes blatt-rein{from{transform:translateX(100%)}to{transform:none}}
+@keyframes blatt-raus{to{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){dialog.seitenblatt[open],dialog.seitenblatt.zu{animation:none}}
 .blatt-kopf{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;border-bottom:1px solid var(--linie);padding-bottom:12px;margin-bottom:8px}
 .blatt-kopf h2{margin:0}.blatt-kopf p{margin:0}
 .blatt-kopf .meta{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:6px}
@@ -453,7 +458,8 @@ details.daten[open] summary{border-bottom:1px solid var(--linie)}
 @media (max-width:760px){.daten-inhalt{grid-template-columns:1fr}.demo-knoepfe{flex-basis:100%}.demo-knopf{flex:1 1 45%}}
 @media print{.demo-leiste,details.daten{display:none}
   body.druck-cockpit #tab-start{display:block!important}body.druck-cockpit .start-kopf .suche-gross,body.druck-cockpit #start .aufgabe-rechts button{display:none}}
-.regler input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;text-align:left}
+.daten .regler{margin:8px 0 0;padding:0;border:0;background:none;flex-direction:column;align-items:stretch;gap:8px}
+.daten .regler label{justify-content:space-between}
 
 /* Menü «Demo-Stand» im Kopf */
 .demo-menue{position:relative}

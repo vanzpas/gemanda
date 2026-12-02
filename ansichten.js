@@ -1,5 +1,5 @@
 /* GovTech-Marktradar · Ansichten für die tägliche Arbeit:
-   Übersicht pro Rolle, kompakte Liste, Board, Detailansicht, Gemeinde-Profil, Einführung.
+   Übersicht pro Rolle, Offertliste, Detailansicht, Gemeinde-Profil, Einführung.
    Nutzt die Fachlogik aus app.js unverändert. */
 "use strict";
 
@@ -75,30 +75,6 @@ function zeigeKompakt(oben, unten, ansicht, kap) {
     + oben.map(zeile).join("") + (ansicht === "alle" && oben.length && unten.length ? schnitt : "") + unten.map(zeile).join("") + leer + "</tbody>";
 }
 
-// ------------------------------------------------------------ Board
-const SPALTEN = [["", "Geplant"], ["bearbeitung", "In Bearbeitung"], ["offeriert", "Offeriert – Entscheid offen"], ["entschieden", "Entschieden"]];
-function zeigeBoard(rows) {
-  if (zustand.phase === "vorauswahl") {
-    $("#board").innerHTML = `<div class="lade" style="animation:none">Das Board startet, sobald die Vertriebsleitung die Liste freigegeben hat.</div>`;
-    return;
-  }
-  const spalte = (r) => { const st = normStatus(zustand.erg[r.id]); return st === "gewonnen" || st === "verloren" ? "entschieden" : st; };
-  $("#board").innerHTML = SPALTEN.map(([k, n]) => {
-    const karten = rows.filter((r) => spalte(r) === k)
-      .sort((a, b) => (fristInfo(b, zustand).ueber ? 1 : 0) - (fristInfo(a, zustand).ueber ? 1 : 0) || b.chance - a.chance);
-    return `<section class="board-spalte" aria-label="${n}"><h3><i style="background:${STATUS_FARBE[k === "entschieden" ? "gewonnen" : k]}"></i>${n} <span class="anzahl">${karten.length}</span></h3>
-      ${karten.map((r) => { const st = normStatus(zustand.erg[r.id]);
-        return `<article class="board-karte${fristInfo(r, zustand).ueber ? " ueber" : ""}">
-          <button class="link gem-name" type="button" data-detail="${esc(r.id)}">${esc(r.gemeindename)}</button>
-          <div class="meta">${chip(r.gemeindetyp)} ${esc(r.produktlinie)} · ${esc(zustaendig(r))}</div>
-          <div class="karte-zeile"><span class="chance-wort chance-${chanceWort(r.chance)}">${chanceText(r.chance)}</span>${fristMarke(r, zustand)}
-            ${st === "gewonnen" ? '<span class="marke entd">gewonnen</span>' : st === "verloren" ? '<span class="marke">verloren</span>' : ""}</div>
-          <div class="karte-knoepfe">${weiterKnoepfe(r, zustand, quartal.name)}</div>
-        </article>`; }).join("") || '<p class="klein leer-spalte">keine</p>'}
-    </section>`;
-  }).join("");
-}
-
 // ------------------------------------------------------------ Detailansicht einer Offerte
 let detailKontext = null;
 function oeffneDetail(q, id, nurNeu = false) {
@@ -108,7 +84,7 @@ function oeffneDetail(q, id, nurNeu = false) {
   const drin = DRIN.has(r.status), st = normStatus(z.erg[r.id]), fi = fristInfo(r, z), aktuell = q === quartal.name;
   const T = I.typen[r.gemeindetyp], bfs = r.bfs_nr || GEM.find((g) => g.name === r.gemeindename)?.bfs;
   const notizen = z.notiz?.[r.id] || [], verlauf = (z.log || []).filter((l) => l.id === r.id).slice().reverse();
-  const kannNotiz = z.phase !== "abgeschlossen";
+  const kannNotiz = true;
   const amKnopf = !aktuell || r.stadt || !darf("reinraus", r) ? "" : drin
     ? `<button class="knopf sek klein-k" type="button" data-act="raus" data-id="${esc(r.id)}">Herausnehmen …</button>`
     : z.over[r.id] === "raus" ? `<button class="knopf sek klein-k" type="button" data-act="zurueck" data-id="${esc(r.id)}">Zurücknehmen</button>`
@@ -126,7 +102,7 @@ function oeffneDetail(q, id, nurNeu = false) {
       <dt>Offertwert</dt><dd>${rundCHF(r.wert)} <span class="klein">– wahrscheinlich zwischen CHF ${zahl(Math.round(r.unten) * 1000)} und ${zahl(Math.round(r.oben) * 1000)} (5 Jahre)</span></dd>
       <dt>Wert × Chance</dt><dd>${rundCHF(r.erwartet)}</dd>
       <dt>Platz</dt><dd>${PLATZ[r.status] ? `<span class="marke ${PLATZ[r.status][0]}">${PLATZ[r.status][1]}</span>` : `unter dem Schnitt – Weg: ${esc(weg(r))}`}</dd>
-      <dt>Vorauswahl AM</dt><dd>${z.am[r.id] ? "gewählt" : "nicht gewählt"}${z.over[r.id + ":grund"] ? ` · Grund: ${esc(z.over[r.id + ":grund"])}` : ""}</dd>
+      ${z.over[r.id + ":grund"] ? `<dt>Grund Account Manager</dt><dd>${esc(z.over[r.id + ":grund"])}</dd>` : ""}
     </dl>
     ${drin ? `<h3>Stand</h3>
       <div class="stand-zeile">${darf("status", r, z) ? `<select class="feld status-wahl" id="d-status" data-st="${st || "geplant"}" aria-label="Status">${STATUS.map(([k, t]) => `<option value="${k}" ${st === k ? "selected" : ""}>${t}</option>`).join("")}</select>` : statusText(st)}
@@ -155,7 +131,7 @@ $("#detail").addEventListener("change", (e) => {
   }
 });
 $("#detail").addEventListener("click", (e) => {
-  if (e.target.closest("[data-schliessen]")) { $("#detail").close(); return; }
+  if (e.target.closest("[data-schliessen]")) { schliesseBlatt($("#detail")); return; }
   if (e.target.id === "d-notiz-ok" && detailKontext) {
     const text = $("#d-notiz").value.trim(); if (!text) return;
     const { q, id } = detailKontext, { z, r } = zeileVon(q, id);
@@ -204,7 +180,7 @@ function oeffneProfil(bfs) {
   d.querySelector("[data-schliessen]").focus();
 }
 $("#profil").addEventListener("click", (e) => {
-  if (e.target.closest("[data-schliessen]")) $("#profil").close();
+  if (e.target.closest("[data-schliessen]")) schliesseBlatt($("#profil"));
   const d = e.target.closest("[data-cdetail]"); if (d) { $("#profil").close(); oeffneDetail(d.dataset.dq, d.dataset.cdetail); }
 });
 
@@ -213,21 +189,15 @@ function jahrKennzahlen(Q) {
   const alle = Q.flatMap((q) => q.drin), z = zaehle(alle);
   const entsch = alle.filter((r) => r.st === "gewonnen" || r.st === "verloren");
   const erw = entsch.reduce((s, r) => s + r.chance, 0);
-  const gruppe = (r) => r.status === "entd" ? "neu" : (r.status === "pa" || r.status === "am") ? "am" : r.amWahl ? "beide" : "liste";
-  const quoteVon = (g) => { const rs = entsch.filter((r) => gruppe(r) === g), w = rs.filter((r) => r.st === "gewonnen").length; return rs.length ? { q: w / rs.length, n: rs.length } : null; };
   const verh = erw ? z.gewonnen / erw : null;
-  return { alle, z, entsch, erw, L: quoteVon("liste"), A: quoteVon("am"), ueber: alle.filter((r) => fristInfo(r, r.z).ueber),
+  return { alle, z, entsch, erw, R: regelStand(entsch), ueber: alle.filter((r) => fristInfo(r, r.z).ueber),
     ampel: verh === null ? null : verh >= 0.9 ? ["#1a8a5f", "im Plan"] : verh >= 0.75 ? ["#c9962b", "knapp unter Plan"] : ["#b3261e", "unter Plan"] };
 }
 function fazitSatz(k, Q = []) {
   if (!k.alle.length) return "Noch keine Offerte geplant. Sobald ein Quartal erfasst ist, erscheint hier der Stand.";
-  if (Q.length && Q.every((q) => q.z.phase === "vorauswahl")) {
-    const q = Q[Q.length - 1];
-    return `Das Pilotjahr startet: Die Account Manager geben ihre Vorauswahl für ${q.name} ab (${Object.keys(q.z.abgabe || {}).length} von ${I.regionen.length}). Danach gibt die Vertriebsleitung die Liste frei.`;
-  }
   if (!k.entsch.length) return `Noch keine Offerte entschieden. ${k.alle.length} Offerten sind geplant, ${k.z.bearbeitung + k.z.offeriert} davon in Arbeit.`;
   return `${k.z.gewonnen} Aufträge gewonnen – erwartet waren rund ${zahl(k.erw)}. Der Pilot liegt ${k.ampel[1]}.`
-    + (k.L && k.A ? ` Die Liste gewinnt ${pct(k.L.q)} ihrer Fälle, die Auswahl nach Erfahrung ${pct(k.A.q)}.` : "")
+    + ` Die Liste gewinnt ${pct(k.R.q)} ihrer entschiedenen Offerten – bisher waren es ${pct(k.R.bisher)}.`
     + (k.ueber.length ? ` ${k.ueber.length} Offerten sind überfällig.` : "");
 }
 const aufgabe = (r, q, z, extra = "") => `<li class="aufgabe">
@@ -239,32 +209,28 @@ function zeigeStart() {
   if (!M) return;
   if (!$("#gemeinde-liste").options.length) $("#gemeinde-liste").innerHTML = GEM.map((g) => `<option value="${esc(g.name)} (${g.kanton})">`).join("");
   const Q = jahrDaten(), k = jahrKennzahlen(Q), t = rolle.typ;
-  const meine = (r) => rolle.typ !== "am" || zustaendig(r) === rolle.am;
-  const offen = k.alle.filter((r) => meine(r) && (r.st === "" || r.st === "bearbeitung" || r.st === "offeriert") && r.z.phase === "freigegeben");
+  const offen = k.alle.filter((r) => r.st === "" || r.st === "bearbeitung" || r.st === "offeriert");
   const sortFrist = (a, b) => (fristInfo(a, a.z).tage ?? 999) - (fristInfo(b, b.z).tage ?? 999) || b.chance - a.chance;
   const kopf = `${lies("radar:stand") ? `<p class="klein">Demo-Stand ${esc(lies("radar:stand"))} – simulierter Ablauf.</p>` : ""}
     <div class="fazit" style="border-left-color:${k.ampel ? k.ampel[0] : "#8a96a3"}">${k.ampel ? `<span class="ampel-punkt" style="background:${k.ampel[0]}"></span>` : ""}<p>${esc(fazitSatz(k, Q))}</p></div>`;
   let inhalt = "";
 
   if (t === "gl" || t === "vl") {
-    const regel = k.L && k.A ? k.L.q - k.A.q : null;
     const kacheln = `<div class="drei-kacheln">
       <div class="kachel"><span class="kachel-titel">Aufträge gewonnen</span><b>${k.z.gewonnen}</b><span>erwartet laut Modell rund ${zahl(k.erw)}</span></div>
-      <div class="kachel"><span class="kachel-titel">Liste gegen Erfahrung</span><b>${k.L ? pct(k.L.q) : "–"} <small>gegen</small> ${k.A ? pct(k.A.q) : "–"}</b>
-        <span>${regel === null ? "noch kein Vergleich" : `Ziel: mindestens ${pct(I.entscheidRegel.vorsprung)}-Punkte Vorsprung der Liste`}</span></div>
+      <div class="kachel"><span class="kachel-titel">Gewinnquote der Liste</span><b>${k.R.q === null ? "–" : pct(k.R.q)} <small>bisher</small> ${pct(k.R.bisher)}</b>
+        <span>Ziel: mindestens ${Math.round(I.entscheidRegel.vorsprung * 100)} Prozentpunkte über bisher</span></div>
       <div class="kachel"><span class="kachel-titel">Fortschritt Pilotjahr</span><b>${k.entsch.length} <small>von</small> ${k.alle.length}</b><span>Offerten entschieden</span>${stapel(k.z, k.alle.length, false)}</div>
     </div>`;
     const entscheide = [];
-    Q.filter((q) => q.z.phase === "vorauswahl").forEach((q) => entscheide.push(`<li><b>${esc(q.name)} freigeben</b> – ${Object.keys(q.z.abgabe || {}).length} von ${I.regionen.length} Account Managern haben abgegeben. ${t === "vl" ? `<button class="mini" type="button" data-oeffne-q="${esc(q.name)}">Zur Liste</button>` : ""}</li>`));
-    Q.filter((q) => q.z.phase === "freigegeben" && q.drin.length && q.drin.every((r) => r.st === "gewonnen" || r.st === "verloren")).forEach((q) => entscheide.push(`<li><b>${esc(q.name)} abschliessen</b> – alle Offerten sind entschieden.</li>`));
     if (k.ueber.length) entscheide.push(`<li><b>${k.ueber.length} Offerten überfällig</b> – das Offert-Team fasst nach.</li>`);
-    if (regel !== null && k.L.n >= 30 && k.A.n >= 30 && regel < I.entscheidRegel.vorsprung) entscheide.push(`<li><b>Entscheidungsregel aktuell nicht erfüllt</b> – im Zwischenbericht besprechen.</li>`);
+    if (k.R.stufe === "nein") entscheide.push(`<li><b>Entscheidungsregel aktuell nicht erfüllt</b> – im Zwischenbericht besprechen.</li>`);
     inhalt = kacheln + `<div class="zwei">
       <div class="karte"><b class="t">Was braucht einen Entscheid?</b>${entscheide.length ? `<ul class="liste-einfach">${entscheide.join("")}</ul>` : '<p class="klein">Zurzeit nichts – der Pilot läuft nach Plan.</p>'}</div>
       ${t === "vl" ? `<div class="karte"><b class="t">Einwände der Account Manager</b>${(() => { const e = Q.flatMap((q) => (q.z.log || []).filter((l) => l.was === "Herausgenommen" || l.was === "Hinzugefügt").map((l) => ({ ...l, q: q.name }))).sort((a, b) => (b.n || 0) - (a.n || 0)).slice(0, 5);
           return e.length ? `<ul class="liste-einfach">${e.map((l) => `<li><b>${esc(l.was)}</b> ${esc(l.text)} <span class="klein">· ${esc(l.wer)} · ${esc(l.q)}</span></li>`).join("")}</ul>` : '<p class="klein">Keine – die Account Manager folgen der Liste.</p>'; })()}</div>`
         : `<div class="karte"><b class="t">Entscheidungsregel</b><p style="margin:0 0 10px">${esc(I.entscheidRegel.text)}</p>
-            <span style="font-weight:700;color:${regel === null || k.L.n < 30 || k.A.n < 30 ? "#c9962b" : regel >= I.entscheidRegel.vorsprung ? "#1a8a5f" : "#b3261e"}">● ${regel === null ? "noch kein Vergleich möglich" : k.L.n < 30 || k.A.n < 30 ? "Zwischenstand – noch zu wenige entschiedene Fälle" : regel >= I.entscheidRegel.vorsprung ? "Zwischenstand erfüllt" : "Zwischenstand nicht erfüllt"}</span></div>`}
+            <span style="font-weight:700;color:${k.R.farbe}">● ${esc(k.R.kurz)}</span></div>`}
     </div>
     ${t === "gl" ? `<p><button class="knopf sek" type="button" id="bericht-gl">Bericht für die Geschäftsleitung drucken</button></p>` : ""}
     ${t === "vl" && k.ueber.length ? `<h3>Überfällige Offerten</h3><ul class="aufgaben">${k.ueber.sort(sortFrist).slice(0, 6).map((r) => aufgabe(r, r.q, r.z)).join("")}</ul>` : ""}
@@ -278,7 +244,7 @@ function zeigeStart() {
       <div class="kachel"><span class="kachel-titel">Warten auf Entscheid</span><b>${vorrat.offeriert}</b><span>offeriert, die Gemeinde entscheidet</span></div></div>
     <h3>Überfällig und in den nächsten 14 Tagen fällig</h3>
     ${dringend.length ? `<ul class="aufgaben">${dringend.slice(0, 10).map((r) => aufgabe(r, r.q, r.z)).join("")}</ul>` : '<p class="klein">Nichts dringend.</p>'}
-    <p><button class="knopf" type="button" data-zum="board">Zum Board</button></p>`;
+    <p><button class="knopf" type="button" data-zum="liste">Zur Offertliste</button></p>`;
   }
   $("#start").innerHTML = kopf + inhalt;
   zeigeCockpit();
@@ -295,7 +261,7 @@ function zeigeDemoLeiste() {
     <div class="demo-knoepfe" role="group" aria-label="Demo-Zeitpunkt">${DEMO_STAENDE.map(([d, n, t]) =>
       `<button type="button" class="demo-knopf${d === aktiv ? " an" : ""}" data-demo="${d}" aria-pressed="${d === aktiv}"><b>${n}</b><span>${t}</span></button>`).join("")}</div>
     <button type="button" class="knopf sek klein-k" id="zuruecksetzen">Zurücksetzen: leeres Q1</button>
-    <p class="klein demo-hinweis">Simuliert: Ausgang aus echten bisherigen Offerten, Bearbeitungsstand und Vorauswahl der Account Manager erfunden.</p>`;
+    <p class="klein demo-hinweis">Simuliert: Ausgang aus echten bisherigen Offerten, Bearbeitungsstand erfunden.</p>`;
 }
 function demoMenue(offen) {
   $("#demo-pop").hidden = !offen;
@@ -338,6 +304,24 @@ function zeigeHilfe(erzwingen) {
 }
 $("#hilfe-knopf").addEventListener("click", () => zeigeHilfe(true));
 
+// ------------------------------------------------------------ Seitenblätter schliessen
+// Mit ×, Esc oder einem Klick daneben – das Blatt fährt kurz wieder hinaus
+function schliesseBlatt(d) {
+  if (!d.open || d.classList.contains("zu")) return;
+  if (!d.classList.contains("seitenblatt") || matchMedia("(prefers-reduced-motion: reduce)").matches) { d.close(); return; }
+  d.classList.add("zu");
+  setTimeout(() => { d.classList.remove("zu"); d.close(); }, 180);
+}
+["#detail", "#profil", "#hilfe"].forEach((sel) => {
+  const d = $(sel);
+  d.addEventListener("click", (e) => {   // ein Klick auf den abgedunkelten Hintergrund trifft das Dialog-Element selbst
+    if (e.target !== d) return;
+    const r = d.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) schliesseBlatt(d);
+  });
+  d.addEventListener("cancel", (e) => { e.preventDefault(); schliesseBlatt(d); });
+});
+
 // ------------------------------------------------------------ Gemeinsame Klicks
 document.addEventListener("click", (e) => {
   const det = e.target.closest("[data-detail]");
@@ -358,17 +342,9 @@ document.addEventListener("click", (e) => {
   if (oq) { zeigeQuartal(oq.dataset.oeffneQ); waehleTab($("#t-liste")); scrollTo(0, 0); return; }
   const zum = e.target.closest("[data-zum]");
   if (zum) {
-    if (zum.dataset.zum === "board") { waehleTab($("#t-liste")); $('#modus button[data-v="board"]').click(); }
-    else waehleTab($("#t-" + zum.dataset.zum));
+    waehleTab($("#t-" + zum.dataset.zum));
     scrollTo(0, 0);
   }
-});
-$("#modus").addEventListener("click", (e) => {
-  const b = e.target.closest("button"); if (!b) return;
-  $$("#modus button").forEach((x) => { x.classList.toggle("an", x === b); x.setAttribute("aria-pressed", x === b); });
-  $("#liste").classList.toggle("kompakt", b.dataset.v === "kompakt");
-  schreib("radar:modus", b.dataset.v);
-  if (quartal.rows.length) zeigeListe();
 });
 // Herausnehmen / hinzufügen aus der Detailansicht
 $("#liste").addEventListener("am-entscheid", (e) => {
@@ -377,6 +353,5 @@ $("#liste").addEventListener("am-entscheid", (e) => {
   $("#liste").appendChild(klon); klon.click(); klon.remove();
 });
 
-// Gespeicherte Darstellung wiederherstellen und starten
-{ const m = lies("radar:modus"); const b = m && $(`#modus button[data-v="${m}"]`); if (b) { $$("#modus button").forEach((x) => { x.classList.toggle("an", x === b); x.setAttribute("aria-pressed", x === b); }); } }
+// Starten
 start().then(() => { zeigeStart(); zeigeDemoLeiste(); zeigeHilfe(false); });

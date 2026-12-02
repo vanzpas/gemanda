@@ -19,8 +19,8 @@ const info = (text, label) => `<span class="info" tabindex="0" role="button" ari
 
 let M, GEM, GEM_BFS;            // Modell, Gemeinden
 let quartal = { name: "", quelle: "", rows: [] };
-let zustand = leerZustand();     // pro Quartal: Entscheide der Account Manager, Status, Pilot-Einstellungen
-function leerZustand() { return { over: {}, am: {}, erg: {}, frist: {}, notiz: {}, kap: 80, entd: 10, pilot: false, phase: "vorauswahl", abgabe: {}, log: [] }; }
+let zustand = leerZustand();     // pro Quartal: Entscheide der Account Manager, Status, Fristen, Notizen, Verlauf
+function leerZustand() { return { over: {}, erg: {}, frist: {}, notiz: {}, kap: 80, entd: 10, log: [] }; }
 
 // Status einer Offerte auf der Liste (gespeichert in zustand.erg)
 const STATUS = [
@@ -40,8 +40,6 @@ function zustandVon(name) {
   const gespeichert = lies("radar:" + name) || {};
   const z = { ...leerZustand(), ...gespeichert };
   for (const k in z.erg) z.erg[k] = normStatus(z.erg[k]);
-  // ältere Stände ohne Phase: mit eingetragenem Status gelten sie als freigegeben
-  if (!gespeichert.phase && Object.keys(z.erg).length) z.phase = "freigegeben";
   return z;
 }
 
@@ -51,30 +49,16 @@ let rolle = lies("radar:rolle") || { typ: "vl", am: "" };
 if (!["vl", "ot", "gl"].includes(rolle.typ)) rolle = { typ: "vl", am: "" };
 const REGION_VON = Object.fromEntries(I.regionen.flatMap(([n, k]) => k.map((x) => [x, n])));
 const zustaendig = (r) => (r.einwohner > I.keyAccountAb ? "Key Account" : REGION_VON[r.kanton] || "Key Account");
-const rolleText = () => rolle.typ === "am" ? `AM ${rolle.am}` : I.rollen[rolle.typ];
-const istMeins = (r) => rolle.typ !== "am" || zustaendig(r) === rolle.am;
-// Was ist in welcher Phase möglich? Offertliste, Gemeinden und Hintergrund sind für alle Anspruchsgruppen gleich;
-// wer was darf, regelt im Betrieb das Login (Stufe B). Nur die Vorauswahl gehört einem Account Manager.
-function darf(aktion, r, z = zustand) {
-  const ph = z.phase;
-  switch (aktion) {
-    case "einstellen": case "freigeben": return ph === "vorauswahl";
-    case "abschliessen": return ph === "freigegeben";
-    case "hochladen": return true;
-    case "vorauswahl": return rolle.typ === "am" && ph === "vorauswahl" && !z.abgabe[rolle.am] && (!r || istMeins(r));
-    case "reinraus": return ph !== "abgeschlossen";
-    case "status": return ph === "freigegeben";
-    default: return false;
-  }
-}
+const rolleText = () => I.rollen[rolle.typ];
+// Wer was darf, regelt im Betrieb das Login (Stufe B). Im MVP darf jede Rolle alles;
+// diese Stelle ist der Anschluss für die Rechte aus dem Login.
+function darf() { return true; }
 // Verlauf: wer hat wann was geändert (Audit-Trail)
 function protokolliere(z, was, text = "", id = "") {
   z.log = z.log || [];
   z.log.push({ t: new Date().toISOString(), n: Date.now(), wer: rolleText(), was, text, id });
   if (z.log.length > 2000) z.log.splice(0, z.log.length - 2000);
 }
-// AM sieht die Liste erst nach seiner Vorauswahl
-const listeGesperrt = () => false;   // Vorauswahl der AM läuft in der Übersicht; im Betrieb sperrt das Login die Liste bis zur Abgabe
 const PFLICHT = ["gemeindename", "einwohner", "produktlinie", "quelle", "verfahren", "bestandskunde", "kontakte_12m", "sprachregion"];
 const WERTE = {
   gemeindetyp: ["A", "B", "C", "D"],
@@ -88,7 +72,6 @@ const WERTE = {
 // ------------------------------------------------------------ Laden
 async function start() {
   // Datenhinweis nur noch klein in der Fusszeile und im Gemeinde-Profil (Vorgabe Projektfile)
-  $("#tool-satz").textContent = I.gruppe.toolSatz;
   $("#tool-satz-2").textContent = I.gruppe.toolSatz;
   $("#fuss").textContent = "GovTech-Marktradar · MVP · Leistungsnachweis 2, CAS AI in Product Management HS 26 · " + I.datenhinweis;
   try {
@@ -168,7 +151,6 @@ function ladeQuartal(text, name, quelle) {
   let zurueck = 0;
   rows.forEach((r) => {
     if (["rein", "raus"].includes(r.am_entscheid)) { z.over[r.id] = r.am_entscheid; if (r.am_grund) z.over[r.id + ":grund"] = r.am_grund; }
-    if (r.am_haette_gewaehlt === "ja") z.am[r.id] = 1;
     if (/^\d{4}-\d{2}-\d{2}$/.test(r.frist || "")) z.frist[r.id] = r.frist;
     const st = normStatus(r.status || r.ergebnis);
     if (st && STATUS_NAME[st]) { z.erg[r.id] = st; zurueck++; }
@@ -189,7 +171,7 @@ function zeigeQuartal(name) {
   zustand = zustandVon(name);
   schreib("radar:aktiv", name);
   $("#meldungen").innerHTML = "";
-  $("#kap").value = zustand.kap; $("#entd").value = zustand.entd; $("#pilotmodus").checked = !!zustand.pilot;
+  $("#kap").value = zustand.kap; $("#entd").value = zustand.entd;
   $("#quartal-titel").textContent = "Offertliste · " + name;
   $("#quartal-quelle").textContent = `${roh.length} Opportunitäten · ${eintrag.quelle}`;
   $("#quartal-wahl").innerHTML = register().map((q) => `<option ${q.name === name ? "selected" : ""}>${esc(q.name)}</option>`).join("");
@@ -260,7 +242,6 @@ function weg(r) {
 function auswahl() {
   zustand.kap = Math.max(1, +$("#kap").value || 80);
   zustand.entd = Math.min(zustand.kap, Math.max(0, +$("#entd").value || 0));
-  zustand.pilot = $("#pilotmodus").checked;
   return auswahlFuer(quartal.rows, zustand);
 }
 // Dieselbe Auswahl für ein beliebiges Quartal (fürs Cockpit). Logik unverändert.
@@ -277,156 +258,42 @@ function auswahlFuer(rows, zustand) {
   for (const r of frei) { if (n >= kap) break; if (r.status === "unter" && r.bestandskunde === "nein") { r.status = "entd"; n++; } }
   for (const r of frei) { if (n >= kap) break; if (r.status === "unter") { r.status = "liste"; n++; } }
 
-  // Pilotmodus: Damit «Liste gegen AM» messbar wird, müssen beide Seiten offeriert werden.
-  // Fälle, die beide wählen, kommen zuerst; die übrigen Plätze teilen sich Liste und AM je zur Hälfte.
-  // Die Entdeckungsplätze bleiben reserviert und laufen ausserhalb des Vergleichs Liste gegen AM.
-  if (zustand.pilot && Object.keys(zustand.am).length) {
-    const alleDrin = sortiert.filter((r) => DRIN.has(r.status)), ids = new Set(alleDrin.map((r) => r.id));
-    const entdeckung = alleDrin.filter((r) => r.status === "entd");
-    const liste = alleDrin.filter((r) => r.status !== "entd");
-    const beide = liste.filter((r) => zustand.am[r.id]);
-    const nurL = liste.filter((r) => !zustand.am[r.id]);
-    const nurA = frei.filter((r) => zustand.am[r.id] && !ids.has(r.id));
-    liste.forEach((r) => { r.status = "unter"; });
-    beide.forEach((r) => { r.status = "beide"; });
-    const rest = Math.max(0, kap - entdeckung.length - beide.length);
-    let nl = Math.ceil(rest / 2), na = rest - nl;
-    if (nurA.length < na) { nl += na - nurA.length; na = nurA.length; }
-    if (nurL.length < nl) { na = Math.min(nurA.length, na + nl - nurL.length); nl = nurL.length; }
-    nurL.slice(0, nl).forEach((r) => { r.status = "pl"; });
-    nurA.slice(0, na).forEach((r) => { r.status = "pa"; });
-  }
   return { sortiert, kap, frei };
 }
-const DRIN = new Set(["liste", "entd", "am", "beide", "pl", "pa"]);
-const PLATZ = {
-  liste: ["liste", "Liste"], entd: ["entd", "Platz für Neukunden"], am: ["am", "vom AM hinzugefügt"],
-  beide: ["liste", "Liste + AM"], pl: ["liste", "Vergleich: Liste"], pa: ["am", "Vergleich: AM"],
-};
+const DRIN = new Set(["liste", "entd", "am"]);
+const PLATZ = { liste: ["liste", "Liste"], entd: ["entd", "Platz für Neukunden"], am: ["am", "vom AM hinzugefügt"] };
 
 // ------------------------------------------------------------ Offertliste zeigen
 function zeigeListe() {
-  zeigePhase();
-  // Steuerung nach Rolle und Phase
-  for (const id of ["#kap", "#entd", "#pilotmodus"]) $(id).disabled = !darf("einstellen");
-  $("#hochladen").disabled = !darf("hochladen");
-  document.body.classList.toggle("gesperrt", listeGesperrt());
-  if (listeGesperrt()) { zeigeVorauswahl(); return; }
   const { sortiert, kap, frei } = auswahl();
   const drin = sortiert.filter((r) => DRIN.has(r.status));
-  const naechste = frei.filter((r) => r.status === "unter");
   const erwAuf = drin.reduce((s, r) => s + r.chance, 0);
   const zufall = (frei.reduce((s, r) => s + r.chance, 0) / Math.max(1, frei.length)) * drin.length;
-  const erwWert = drin.reduce((s, r) => s + r.erwartet, 0);
-  const nk = drin.filter((r) => r.bestandskunde === "nein").length;
-  const n10 = naechste.slice(0, 10);
-  const plus10 = n10.reduce((s, r) => s + r.chance, 0), plus10w = n10.reduce((s, r) => s + r.erwartet, 0);
-  const amRein = Object.entries(zustand.over).filter(([k, v]) => !k.includes(":") && v === "rein").length;
-  const amRaus = Object.entries(zustand.over).filter(([k, v]) => !k.includes(":") && v === "raus").length;
+  const nk = sortiert.filter((r) => r.status === "entd").length;
+  const n10 = frei.filter((r) => r.status === "unter").slice(0, 10);
+  $("#plus10").textContent = `10 Offerten mehr brächten ≈ ${zahl(n10.reduce((s, r) => s + r.chance, 0), 1)} Aufträge mehr.`;
+  const zaehl = Object.fromEntries(STATUS.map(([k]) => [k, drin.filter((r) => normStatus(zustand.erg[r.id]) === k).length]));
+  const entsch = zaehl.gewonnen + zaehl.verloren;
 
   $("#kpis").innerHTML = `
     <div class="kpi haupt"><b>≈ ${zahl(erwAuf)} Aufträge</b><span>erwartet laut Modell – statt ≈ ${zahl(zufall)} bei zufälliger Auswahl</span></div>
-    <div class="kpi"><b>${drin.length} von ${quartal.rows.length}</b><span>Opportunitäten auf der Liste (Kapazität ${kap})</span></div>
-    <div class="kpi"><b>${chf(erwWert)}</b><span>erwarteter Auftragswert (5 Jahre) der Liste</span></div>
-    <div class="kpi"><b>${nk}</b><span>Neukunden auf der Liste, davon ${sortiert.filter((r) => r.status === "entd").length} auf Plätzen für Neukunden</span></div>
-    <div class="kpi gold"><b>+ ${zahl(plus10, 1)} Aufträge</b><span>brächten 10 Offerten mehr (≈ ${chf(plus10w)} erwarteter Wert) – Grundlage für die Frage nach mehr Kapazität ${info("Summe der Gewinnchancen der nächsten 10 Opportunitäten unter dem Schnitt. So sieht man, was eine grössere Kapazität im Offert-Team bringen würde.", "Erklärung Kapazität")}</span></div>
-    <div class="kpi"><b>${amRein} / ${amRaus}</b><span>Fälle von Account Managern hinzugefügt / herausgenommen – zeigt, wo Erfahrung und Liste auseinandergehen</span></div>`;
+    <div class="kpi"><b>${drin.length} von ${quartal.rows.length}</b><span>Opportunitäten werden offeriert, davon ${nk} auf Plätzen für Neukunden</span></div>
+    <div class="kpi"><b>${zaehl.gewonnen} gewonnen</b><span>${entsch} von ${drin.length} entschieden${entsch ? ` · Gewinnquote ${pct(zaehl.gewonnen / entsch)}` : ""}</span>${stapel(zaehl, drin.length, false)}</div>`;
 
-  // Fortschritt des Quartals: wo stehen die Offerten auf der Liste?
-  const zaehl = Object.fromEntries(STATUS.map(([k]) => [k, drin.filter((r) => normStatus(zustand.erg[r.id]) === k).length]));
-  $("#fortschritt").innerHTML = `<div class="fs-kopf"><b>Stand ${esc(quartal.name)}</b>
-      <span class="klein">${zaehl.gewonnen + zaehl.verloren} von ${drin.length} entschieden · ${zaehl.gewonnen} gewonnen${zaehl.gewonnen + zaehl.verloren ? ` (${pct(zaehl.gewonnen / (zaehl.gewonnen + zaehl.verloren))} der entschiedenen)` : ""}</span></div>
-    ${stapel(zaehl, drin.length)}`;
-
-  const ansicht = $("#ansicht .an").dataset.v, typ = $("#f-typ").value, q = $("#suche").value.trim().toLowerCase();
+  const ansicht = $("#ansicht .an").dataset.v, q = $("#suche").value.trim().toLowerCase();
   const fst = $("#f-status").value, fz = $("#f-zust").value;
-  const modus = $("#modus .an").dataset.v, pilot = modus === "voll";
-  const passt = (r) => (!typ || r.gemeindetyp === typ) && (!q || r.gemeindename.toLowerCase().includes(q)) &&
-    (!fz || zustaendig(r) === (fz === "meine" ? rolle.am : fz)) &&
-    (ansicht === "alle" || (ansicht === "liste" ? DRIN.has(r.status) : !DRIN.has(r.status))) &&
+  const passt = (r) => (!q || r.gemeindename.toLowerCase().includes(q)) && (!fz || zustaendig(r) === fz) &&
     (!fst || (DRIN.has(r.status) && (fst === "ueberfaellig" ? fristInfo(r, zustand).ueber : (normStatus(zustand.erg[r.id]) || "geplant") === fst)));
-  const oben = drin.filter(passt), unten = sortiert.filter((r) => !DRIN.has(r.status)).filter(passt);
-  const fsort = $("#f-sort").value;
-  if (fsort !== "chance") {   // nur die Reihenfolge der Anzeige ändert sich, nicht welche 80 offeriert werden
-    const schluessel = fsort === "erwartet" ? (r) => r.erwartet : (r) => r.wert;
-    [oben, unten].forEach((liste) => liste.sort((a, b) => schluessel(b) - schluessel(a) || a.rang - b.rang));
-  }
-  $("#liste-wrap").hidden = modus === "board"; $("#board").hidden = modus !== "board";
-  $("#ansicht").hidden = modus === "board";
-  if (modus === "board") { zeigeBoard(drin.filter(passt)); return; }
-  if (modus === "kompakt") { zeigeKompakt(oben, unten, ansicht, kap); return; }
-
-  const kopf = `<thead><tr><th scope="col">Prio.</th><th scope="col">Gemeinde</th><th scope="col">Typ</th><th scope="col">Produkt · Quelle</th><th scope="col" class="n">Gewinnchance</th>
-    <th scope="col" class="n">Offertwert<span class="th-sub">CHF 1'000 · Bandbreite</span></th><th scope="col" class="n">Wert × Chance<span class="th-sub">CHF 1'000</span></th><th scope="col">Warum?</th><th scope="col">Platz / Weg<span class="th-sub">Entscheid Account Manager</span></th>
-    <th scope="col">Zuständig</th><th scope="col">Status</th>${pilot ? '<th scope="col">AM hätte gewählt</th>' : ""}</tr></thead>`;
-  const zeile = (r) => {
-    const platz = PLATZ[r.status] ? `<span class="marke ${PLATZ[r.status][0]}">${PLATZ[r.status][1]}</span>` : `<span class="weg">${esc(weg(r))}</span>`;
-    const ov = zustand.over[r.id], name = esc(r.gemeindename);
-    const knopf = r.stadt || !darf("reinraus", r) ? "" : DRIN.has(r.status)
-      ? `<button class="mini" type="button" data-act="raus" data-id="${esc(r.id)}" aria-label="${name} herausnehmen">herausnehmen</button>`
-      : ov === "raus" ? `<button class="mini" type="button" data-act="zurueck" data-id="${esc(r.id)}" aria-label="${name} zurücknehmen">zurücknehmen</button>`
-      : `<button class="mini" type="button" data-act="rein" data-id="${esc(r.id)}" aria-label="${name} hinzufügen">hinzufügen</button>`;
-    const grundAm = zustand.over[r.id + ":grund"] ? `<span class="warnzeile">Grund: ${esc(zustand.over[r.id + ":grund"])}</span>` : "";
-    return `<tr class="${DRIN.has(r.status) ? "" : r.status === "raus" ? "raus" : "unter"}">
-      <td class="n nur-gross">${r.rang}</td>
-      <td class="voll"><span class="nur-klein klein">Priorität ${r.rang} · </span><button class="link gem-name" type="button" data-detail="${esc(r.id)}">${name}</button> <span class="klein">${esc(r.kanton || "")}</span><span class="meta">${zahl(r.einwohner)} Einw. · ${r.bestandskunde === "ja" ? "Bestandskunde" : "Neukunde"}</span></td>
-      <td data-label="Typ">${chip(r.gemeindetyp)}</td>
-      <td data-label="Produkt · Quelle">${esc(r.produktlinie)}<span class="meta">${esc(r.quelle)} · ${esc(r.verfahren)}</span></td>
-      <td class="n" data-label="Gewinnchance"><div class="balken"><span class="spur" aria-hidden="true"><i style="width:${Math.max(2, Math.round(r.chance * 100))}%"></i></span><b>${pct(r.chance)}</b></div></td>
-      <td class="n" data-label="Offertwert (CHF 1'000)">${zahl(r.wert)} <span class="klein">(${zahl(r.unten)}–${zahl(r.oben)})</span></td>
-      <td class="n" data-label="Wert × Chance (CHF 1'000)">${zahl(r.erwartet)}</td>
-      <td class="begr voll" data-label="Warum?">${esc(grund(r))}${hinweise(r).map((h) => `<span class="warnzeile">⚠ ${esc(h)}</span>`).join("")}</td>
-      <td data-label="Platz / Weg" class="platz">${platz}<div class="am-knopf">${knopf}</div>${grundAm}</td>
-      <td data-label="Zuständig"><span class="klein">${esc(zustaendig(r))}</span></td>
-      <td data-label="Status">${!DRIN.has(r.status) ? '<span class="klein">–</span>' : darf("status", r) ? statusWahl(r.id, name) : statusText(normStatus(zustand.erg[r.id]))}${DRIN.has(r.status) ? fristMarke(r, zustand) : ""}</td>
-      ${pilot ? `<td data-label="AM hätte gewählt">${zustand.am[r.id] ? '<span class="marke am">gewählt</span>' : '<span class="klein">–</span>'}</td>` : ""}
-    </tr>`;
-  };
-  const sp = pilot ? 12 : 11;
-  const schnitt = `<tr class="schnitt"><td colspan="${sp}"><div>Schnitt bei ${kap} Offerten – darunter bekommt jeder Fall einen Weg, keiner fällt durch</div></td></tr>`;
-  const leer = !oben.length && !unten.length
-    ? `<tr class="leer"><td colspan="${sp}">Keine Opportunität passt zu diesen Filtern. <button class="mini" type="button" id="filter-zurueck">Filter zurücksetzen</button></td></tr>` : "";
-  $("#liste").innerHTML = kopf + "<tbody>" + oben.map(zeile).join("") + (ansicht === "alle" && oben.length && unten.length ? schnitt : "") + unten.map(zeile).join("") + leer + "</tbody>";
+  const oben = drin.filter(passt);
+  const unten = ansicht === "alle" ? sortiert.filter((r) => !DRIN.has(r.status)).filter(passt) : [];
+  zeigeKompakt(oben, unten, ansicht, kap);
 }
 
 // Status als Text, wenn die Rolle ihn nicht ändern darf
 const statusText = (st) => `<span class="status-text" data-st="${st || "geplant"}">${STATUS_NAME[st || ""]}</span>`;
 
-// Phase des Quartals mit den Aktionen der Vertriebsleitung
-function zeigePhase() {
-  const z = zustand, abg = Object.keys(z.abgabe || {}).length, n = I.regionen.length;
-  const schritte = ["vorauswahl", "freigegeben", "abgeschlossen"];
-  const i = schritte.indexOf(z.phase);
-  let text = "", knoepfe = "";
-  if (z.phase === "vorauswahl") {
-    text = `${abg} von ${n} Account Managern haben ihre Vorauswahl abgegeben.`;
-    text += " Im Betrieb geben die Account Manager ihre Vorauswahl über ihr Login ab und sehen die Liste erst danach; im MVP simuliert der Demo-Stand diese Vorauswahl.";
-    if (darf("freigeben")) knoepfe = `<button class="knopf" type="button" id="freigeben">Liste freigeben</button>`;
-  } else if (z.phase === "freigegeben") {
-    const f = (z.log || []).find((l) => l.was === "Freigabe");
-    text = `Freigegeben${f ? ` am ${datum(f.t)} von ${esc(f.wer)}` : ""}. Die Liste ist fix; Änderungen nur mit Begründung.`;
-    if (darf("abschliessen")) knoepfe = `<button class="knopf sek" type="button" id="abschliessen">Quartal abschliessen</button>`;
-  } else text = "Abgeschlossen. Das Quartal ist nur noch lesbar.";
-  $("#phase").innerHTML = `<ol class="phasen">${schritte.map((p, k) => `<li class="${k < i ? "fertig" : k === i ? "jetzt" : ""}">${esc(I.phasen[p])}</li>`).join("")}</ol>
-    <div class="phase-zeile"><span>${text}</span>${knoepfe}</div>`;
-}
 const datum = (iso) => new Date(iso).toLocaleDateString("de-CH");
 
-// Vorauswahl der Account Manager – ohne Gewinnchance, Priorität und Begründung
-function zeigeVorauswahl() {
-  const meine = quartal.rows.filter((r) => istMeins(r) && !r.stadt).sort((a, b) => a.gemeindename.localeCompare(b.gemeindename, "de"));
-  const gewaehlt = meine.filter((r) => zustand.am[r.id]).length;
-  $("#kpis").innerHTML = `<div class="kpi haupt" style="grid-column:1/-1"><b>Vorauswahl ${esc(quartal.name)} · ${esc(rolle.am)}</b>
-    <span>${meine.length} Opportunitäten in eurer Region. Markiert die Fälle, die ihr nach eurer Erfahrung offerieren würdet. Erst nach der Abgabe seht ihr die Liste mit den Gewinnchancen – so bleibt der Vergleich «Liste gegen Erfahrung» fair.</span></div>`;
-  $("#fortschritt").innerHTML = `<div class="phase-zeile"><span><b>${gewaehlt}</b> von ${meine.length} gewählt</span>
-    <button class="knopf" type="button" id="abgeben" ${gewaehlt ? "" : "disabled"}>Vorauswahl abgeben</button></div>`;
-  $("#liste").innerHTML = `<thead><tr><th scope="col">Würde ich offerieren</th><th scope="col">Gemeinde</th><th scope="col">Typ</th><th scope="col">Produkt · Quelle</th><th scope="col">Kunde</th><th scope="col" class="n">Kontakte 12 Mt.</th></tr></thead><tbody>` +
-    (meine.length ? meine.map((r) => `<tr><td data-label="Würde ich offerieren"><label class="check"><input type="checkbox" data-vorauswahl="${esc(r.id)}" ${zustand.am[r.id] ? "checked" : ""}> <span class="klein">offerieren</span></label></td>
-      <td class="voll"><b class="gem-name">${esc(r.gemeindename)}</b> <span class="klein">${esc(r.kanton || "")}</span><span class="meta">${zahl(r.einwohner)} Einw.</span></td>
-      <td data-label="Typ">${chip(r.gemeindetyp)}</td><td data-label="Produkt · Quelle">${esc(r.produktlinie)}<span class="meta">${esc(r.quelle)} · ${esc(r.verfahren)}</span></td>
-      <td data-label="Kunde">${r.bestandskunde === "ja" ? "Bestandskunde" : "Neukunde"}</td><td class="n" data-label="Kontakte">${r.kontakte_12m}</td></tr>`).join("")
-    : `<tr class="leer"><td colspan="6">In eurer Region gibt es in diesem Quartal keine Opportunität.</td></tr>`) + "</tbody>";
-}
 
 // Auswahlfeld für den Status einer Offerte
 function statusWahl(id, name) {
@@ -463,12 +330,12 @@ function exportiere() {
   const { sortiert } = auswahl();
   const sp = ["rang", "id", "bfs_nr", "gemeindename", "kanton", "sprachregion", "gemeindetyp", "einwohner", "produktlinie", "quelle", "verfahren", "bestandskunde", "kontakte_12m",
     "gewinnchance_pct", "offertwert_chf1000", "bandbreite_von", "bandbreite_bis", "erwarteter_wert_chf1000", "platz", "weg", "begruendung",
-    "am_entscheid", "am_grund", "am_haette_gewaehlt", "status", "frist"];
+    "am_entscheid", "am_grund", "status", "frist"];
   const platzName = { ...Object.fromEntries(Object.entries(PLATZ).map(([k, v]) => [k, v[1]])), unter: "unter dem Schnitt", raus: "vom AM herausgenommen", stadt: "ausgeschlossen" };
   sp[0] = "prioritaet";
   const z = sortiert.map((r) => [r.rang, r.id, r.bfs_nr || "", r.gemeindename, r.kanton || "", r.sprachregion, r.gemeindetyp, r.einwohner, r.produktlinie, r.quelle, r.verfahren, r.bestandskunde, r.kontakte_12m,
     (r.chance * 100).toFixed(1), r.wert.toFixed(0), r.unten.toFixed(0), r.oben.toFixed(0), r.erwartet.toFixed(0), platzName[r.status],
-    DRIN.has(r.status) ? "" : weg(r), grund(r), zustand.over[r.id] || "", zustand.over[r.id + ":grund"] || "", zustand.am[r.id] ? "ja" : "", DRIN.has(r.status) ? (normStatus(zustand.erg[r.id]) || "geplant") : "", zustand.frist[r.id] || ""]);
+    DRIN.has(r.status) ? "" : weg(r), grund(r), zustand.over[r.id] || "", zustand.over[r.id + ":grund"] || "", DRIN.has(r.status) ? (normStatus(zustand.erg[r.id]) || "geplant") : "", zustand.frist[r.id] || ""]);
   const csv = "﻿" + [sp, ...z].map((zeile) => zeile.map((f) => /[;"\n]/.test(String(f)) ? `"${String(f).replace(/"/g, '""')}"` : f).join(";")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -484,7 +351,6 @@ function naechstes(g) { return I.typen[g.typ].produkte.find((p) => !g.produkte.i
 function baueGemeinden() {
   const fuelle = (sel, werte, f = (x) => x) => { sel.insertAdjacentHTML("beforeend", werte.map((w) => `<option value="${esc(w)}">${esc(f(w))}</option>`).join("")); };
   fuelle($("#g-typ"), ["A", "B", "C", "D"], (t) => `${t} · ${I.typen[t].name}`);
-  fuelle($("#f-typ"), ["A", "B", "C", "D"], (t) => `${t} · ${I.typen[t].name}`);
   fuelle($("#g-sprache"), ["Deutsch", "Französisch", "Italienisch"]);
   fuelle($("#g-kanton"), [...new Set(GEM.map((g) => g.kanton))].sort());
 
@@ -616,9 +482,19 @@ function jahrDaten() {
     const z = q.name === quartal.name ? zustand : zustandVon(q.name);
     const rows = (lies("radar:rows:" + q.name) || []).map(rechne);
     const { sortiert } = auswahlFuer(rows, z);
-    const drin = sortiert.filter((r) => DRIN.has(r.status)).map((r) => ({ ...r, q: q.name, z, st: normStatus(z.erg[r.id]), amWahl: !!z.am[r.id] }));
+    const drin = sortiert.filter((r) => DRIN.has(r.status)).map((r) => ({ ...r, q: q.name, z, st: normStatus(z.erg[r.id]) }));
     return { name: q.name, z, sortiert, drin };
   });
+}
+// Entscheidungsregel: Gewinnquote der Liste gegen die bisherige Gewinnquote (2017–2025, Auswahl nach Erfahrung)
+function regelStand(entsch) {
+  const bisher = M.kennzahlen.ja_anteil, n = entsch.length, ziel = I.entscheidRegel.vorsprung;
+  if (!n) return { q: null, n, bisher, stufe: "leer", farbe: "#8a96a3", kurz: "noch kein Ergebnis", text: "Noch keine Offerte entschieden" };
+  const q = entsch.filter((r) => r.st === "gewonnen").length / n, d = q - bisher;
+  const pp = `${d >= 0 ? "+" : "−"}${Math.abs(d * 100).toFixed(1).replace(".", ",")} Prozentpunkte gegenüber bisher`;
+  if (n < 30) return { q, n, bisher, stufe: "zwischen", farbe: "#c9962b", kurz: "Zwischenstand – noch zu wenige entschiedene Offerten", text: `Zwischenstand: Liste ${pp} – erst ${n} Offerten entschieden` };
+  return d >= ziel ? { q, n, bisher, stufe: "ja", farbe: "#1a8a5f", kurz: "Zwischenstand erfüllt", text: `Zwischenstand erfüllt: Liste ${pp}` }
+    : { q, n, bisher, stufe: "nein", farbe: "#b3261e", kurz: "Zwischenstand nicht erfüllt", text: `Zwischenstand nicht erfüllt: Liste ${pp}` };
 }
 const zaehle = (rows) => Object.fromEntries(STATUS.map(([k]) => [k, rows.filter((r) => r.st === k).length]));
 const quote = (g, v) => (g + v ? pct(g / (g + v)) : "–");
@@ -636,38 +512,30 @@ function zeigeCockpit() {
   const ueber = alle.filter((r) => fristInfo(r, r.z).ueber).length;
   const stand = lies("radar:stand");
 
-  // Liste gegen Erfahrung über das ganze Jahr (nur offerierte Fälle haben ein Ergebnis)
-  const gruppe = (r) => r.status === "entd" ? "Plätze für Neukunden" : (r.status === "pa" || r.status === "am") ? "nur AM" : r.amWahl ? "Liste und AM" : "nur Liste";
-  const gruppen = ["Liste und AM", "nur Liste", "nur AM", "Plätze für Neukunden"].map((n) => [n, alle.filter((r) => gruppe(r) === n)]);
-  // Entscheidungsregel: Gewinnquote «nur Liste» gegen «nur AM»
-  const gq = (n) => { const rs = gruppen.find((g) => g[0] === n)[1]; const g = rs.filter((r) => r.st === "gewonnen").length, v = rs.filter((r) => r.st === "verloren").length; return { q: g + v ? g / (g + v) : null, n: g + v }; };
-  const L = gq("nur Liste"), A = gq("nur AM");
-  const pp = (x) => (x * 100).toFixed(1).replace(".", ",");
-  const regel = L.q === null || A.q === null ? { farbe: "#8a96a3", text: "Noch kein Vergleich möglich" }
-    : L.n < 30 || A.n < 30 ? { farbe: "#c9962b", text: `Zwischenstand: Liste ${pp(L.q - A.q)} Prozentpunkte vor AM – noch zu wenige entschiedene Fälle (${L.n} / ${A.n})` }
-    : L.q - A.q >= I.entscheidRegel.vorsprung ? { farbe: "#1a8a5f", text: `Zwischenstand erfüllt: Liste ${pp(L.q - A.q)} Prozentpunkte vor AM` }
-    : { farbe: "#b3261e", text: `Zwischenstand nicht erfüllt: Liste ${pp(L.q - A.q)} Prozentpunkte gegenüber AM` };
+  // Woher kommen die Offerten der Liste – und wie oft gewinnen sie?
+  const gruppe = (r) => r.status === "entd" ? "Plätze für Neukunden" : r.status === "am" ? "von Account Managern hinzugefügt" : "nach Gewinnchance";
+  const gruppen = ["nach Gewinnchance", "Plätze für Neukunden", "von Account Managern hinzugefügt"].map((n) => [n, alle.filter((r) => gruppe(r) === n)]).filter(([, rs]) => rs.length);
+  const regel = regelStand(entsch);
   // Ampel: gewonnen gegenüber Erwartung laut Modell (für die entschiedenen Offerten)
   const verh = erwEntsch ? z.gewonnen / erwEntsch : null;
   const ampel = verh === null ? null : verh >= 0.9 ? ["#3fcf8e", "im Plan"] : verh >= 0.75 ? ["#f0c04a", "knapp unter Plan"] : ["#ff7b72", "unter Plan"];
-  const fz = $("#c-zust")?.value ?? (rolle.typ === "am" ? "meine" : "");
+  const fz = $("#c-zust")?.value ?? "";
   const verlauf = Q.flatMap((q) => (q.z.log || []).map((l) => ({ ...l, q: q.name }))).sort((a, b) => (b.n || 0) - (a.n || 0) || b.t.localeCompare(a.t)).slice(0, 40);
   const zeileErg = (n, rs, klasse = "") => { const g = rs.filter((r) => r.st === "gewonnen").length, v = rs.filter((r) => r.st === "verloren").length;
     return `<tr class="${klasse}"><td class="voll"><b>${n}</b></td><td class="n" data-label="offeriert">${rs.length}</td><td class="n" data-label="gewonnen">${g}</td><td class="n" data-label="verloren">${v}</td><td class="n" data-label="Gewinnquote"><b>${quote(g, v)}</b></td></tr>`; };
 
   const fst = $("#c-status")?.value ?? "offen";
-  const laufend = alle.filter((r) => !fz || zustaendig(r) === (fz === "meine" ? rolle.am : fz)).filter((r) => fst === "offen" ? (r.st === "bearbeitung" || r.st === "offeriert") : fst === "alle" ? true : (r.st || "geplant") === fst)
+  const laufend = alle.filter((r) => !fz || zustaendig(r) === fz).filter((r) => fst === "offen" ? (r.st === "bearbeitung" || r.st === "offeriert") : fst === "alle" ? true : (r.st || "geplant") === fst)
     .sort((a, b) => sortQ(a.q) - sortQ(b.q) || b.chance - a.chance);
 
   if (rolle.typ !== "vl" || !Q.length) { $("#cockpit").innerHTML = ""; return; }
   $("#cockpit").innerHTML = `
     <div class="cockpit-kopf"><h3>Pilotjahr im Detail</h3>
       <button class="knopf sek klein-k" type="button" id="bericht">Bericht für die Geschäftsleitung drucken</button></div>
-    <div class="tabelle-wrap"><table class="t"><thead><tr><th scope="col">Quartal</th><th scope="col">Phase</th><th scope="col">Stand</th>
+    <div class="tabelle-wrap"><table class="t"><thead><tr><th scope="col">Quartal</th><th scope="col">Stand</th>
       ${STATUS.map(([, n]) => `<th scope="col" class="n">${n.replace(" – Entscheid offen", "")}</th>`).join("")}<th scope="col" class="n">Gewinnquote</th><th scope="col" class="n">Erwartet<span class="th-sub">laut Modell</span></th><th scope="col"></th></tr></thead><tbody>
       ${Q.map((q) => { const zz = zaehle(q.drin);
-        return `<tr><td class="voll"><b class="gem-name">${esc(q.name)}</b>${q.z.pilot ? ' <span class="marke am">Vergleich Liste/AM</span>' : ""}</td>
-          <td data-label="Phase"><span class="klein">${esc(I.phasen[q.z.phase])}${q.z.phase === "vorauswahl" ? ` · ${Object.keys(q.z.abgabe || {}).length}/${I.regionen.length} AM` : ""}</span></td>
+        return `<tr><td class="voll"><b class="gem-name">${esc(q.name)}</b></td>
           <td class="voll" style="min-width:180px">${stapel(zz, q.drin.length, false)}</td>
           ${STATUS.map(([k, n]) => `<td class="n" data-label="${n.replace(" – Entscheid offen", "")}">${zz[k]}</td>`).join("")}
           <td class="n" data-label="Gewinnquote"><b>${quote(zz.gewonnen, zz.verloren)}</b></td>
@@ -677,11 +545,11 @@ function zeigeCockpit() {
     ${stapel(z, alle.length, true).replace(/^<div class="stapel"[^]*?<\/div>/, "")}
 
     <div class="zwei" style="margin-top:20px">
-      <div class="karte"><b class="t">Liste gegen Erfahrung – ganzes Pilotjahr</b>
-        <table class="t"><thead><tr><th scope="col">Offeriert, weil …</th><th scope="col" class="n">offeriert</th><th scope="col" class="n">gewonnen</th><th scope="col" class="n">verloren</th><th scope="col" class="n">Gewinnquote</th></tr></thead><tbody>
-        ${gruppen.map(([n, rs]) => zeileErg(n, rs, n.startsWith("Plätze") ? "unter" : "")).join("")}</tbody></table>
-        <div class="regel" style="border-left-color:${regel.farbe}"><b>Entscheidungsregel:</b> ${esc(I.entscheidRegel.text)}<br><span style="color:${regel.farbe};font-weight:700">● ${esc(regel.text)}</span></div>
-        <p class="klein">${Q.some((q) => !q.z.pilot) ? "Quartale ohne Vergleich liefern für «nur AM» kein Ergebnis. " : ""}Die Plätze für Neukunden laufen ausserhalb des Vergleichs.</p></div>
+      <div class="karte"><b class="t">Gewinnquote der Liste – ganzes Pilotjahr</b>
+        <table class="t"><thead><tr><th scope="col">Offeriert …</th><th scope="col" class="n">offeriert</th><th scope="col" class="n">gewonnen</th><th scope="col" class="n">verloren</th><th scope="col" class="n">Gewinnquote</th></tr></thead><tbody>
+        ${gruppen.map(([n, rs]) => zeileErg(n, rs)).join("")}
+        <tr class="unter"><td class="voll"><b>Bisher</b> <span class="klein">2017–2025, nach Erfahrung</span></td><td class="n" data-label="offeriert">–</td><td class="n" data-label="gewonnen">–</td><td class="n" data-label="verloren">–</td><td class="n" data-label="Gewinnquote"><b>${pct(regel.bisher)}</b></td></tr></tbody></table>
+        <div class="regel" style="border-left-color:${regel.farbe}"><b>Entscheidungsregel:</b> ${esc(I.entscheidRegel.text)}<br><span style="color:${regel.farbe};font-weight:700">● ${esc(regel.text)}</span></div></div>
       <div class="karte"><b class="t">Gewinnquote nach Gemeindetyp</b>
         <table class="t"><thead><tr><th scope="col">Typ</th><th scope="col" class="n">offeriert</th><th scope="col" class="n">gewonnen</th><th scope="col" class="n">verloren</th><th scope="col" class="n">Gewinnquote</th></tr></thead><tbody>
         ${["A", "B", "C", "D"].map((t) => zeileErg(chip(t), alle.filter((r) => r.gemeindetyp === t))).join("")}</tbody></table>
@@ -708,10 +576,10 @@ function setzeStatus(qName, id, st, r) {
 // Demo: ganzes Pilotjahr mit simuliertem Stand laden
 const zufallVon = (s) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return ((h >>> 0) % 10000) / 10000; };
 const DEMO_STAENDE = [
-  ["2026-12-22", "Pilotstart", "Vorauswahl Q1 läuft"],
+  ["2026-12-22", "Pilotstart", "Q1 beginnt"],
   ["2027-03-31", "31. März", "Q1 läuft"],
   ["2027-06-30", "30. Juni", "Zwischenbilanz"],
-  ["2027-09-30", "30. September", "Q3 läuft, Q4 in der Vorauswahl"],
+  ["2027-09-30", "30. September", "Q3 läuft, Q4 beginnt"],
   ["2027-12-31", "31. Dezember", "Jahresbilanz, Q4 läuft noch"],
 ];
 function entferne(k) { ERSATZ.delete(k); try { localStorage.removeItem(k); } catch (e) { /* egal */ } }
@@ -734,19 +602,12 @@ async function ladeDemoJahr(standIso = "2027-09-30") {
     const SP = ["id", "bfs_nr", "gemeindename", "kanton", "sprachregion", "gemeindetyp", "einwohner", "produktlinie", "quelle", "verfahren", "bestandskunde", "kontakte_12m"];
     schreib("radar:rows:" + q.name, roh.map((r) => Object.fromEntries(SP.map((k) => [k, r[k]]))));
     reg.push({ name: q.name, quelle: "Demo-Pilotjahr: 320 bisherige Offerten als Opportunitäten" });
-    const z = { ...leerZustand(), pilot: true };
+    const z = leerZustand();
     let nr = qi * 1000;   // Demo-Einträge: kleine Nummern, echte Änderungen stehen darüber
-    const inVorauswahl = S < freigabe, e = (S - freigabe) / TAG, fertig = !inVorauswahl && e >= 170;
-    const regionen = I.regionen.map(([n]) => n);
-    const abgegeben = inVorauswahl ? regionen.slice(0, Math.min(11, 3 + Math.floor((S - vorStart) / TAG))) : regionen;
-    abgegeben.forEach((n, k) => { z.abgabe[n] = iso(vorStart + (k % 9 + 1) * TAG, k % 8); z.log.push({ t: z.abgabe[n], n: ++nr, wer: "AM " + n, was: "Vorauswahl abgegeben", text: n, id: "" }); });
-    // Vorauswahl der Account Manager wie heute: Bestandskunden zuerst, dann grosse Gemeinden
-    roh.filter((r) => r.einwohner <= 50000).sort((a, b) => (b.bestandskunde === "ja") - (a.bestandskunde === "ja") || b.einwohner - a.einwohner)
-      .slice(0, 80).filter((r) => abgegeben.includes(zustaendig(r))).forEach((r) => { z.am[r.id] = 1; });
-    z.phase = inVorauswahl ? "vorauswahl" : fertig ? "abgeschlossen" : "freigegeben";
-    if (!inVorauswahl) {
-      z.log.push({ t: iso(freigabe), n: ++nr, wer: I.rollen.vl, was: "Freigabe", text: `${q.name}: 80 Offerten, Kapazität 80, Plätze für Neukunden 10, Vergleich Liste/AM`, id: "" });
-      // Fortschritt nach Tagen seit Freigabe: zuerst bearbeitet, dann offeriert, dann entschieden
+    const begonnen = S >= freigabe, e = (S - freigabe) / TAG, fertig = begonnen && e >= 170;
+    if (begonnen) {
+      z.log.push({ t: iso(freigabe), n: ++nr, wer: I.rollen.vl, was: "Quartal gestartet", text: `${q.name}: 80 Offerten, davon 10 Plätze für Neukunden`, id: "" });
+      // Fortschritt nach Tagen seit Start: zuerst bearbeitet, dann offeriert, dann entschieden
       const entschieden = fertig ? 1 : clamp((e - 40) / 110) * 0.95, offeriert = clamp((e - 15) / 90), bearbeitet = clamp(e / 30);
       const ausgang = Object.fromEntries(roh.map((r) => [r.id, r._ergebnis === "ja" ? "gewonnen" : "verloren"]));
       auswahlFuer(roh.map(rechne), z).sortiert.filter((r) => DRIN.has(r.status)).forEach((r) => {
@@ -757,7 +618,6 @@ async function ladeDemoJahr(standIso = "2027-09-30") {
       });
       const n = Object.keys(z.erg).length;
       if (n) z.log.push({ t: iso(S, 7), n: qi * 1000 + 800, wer: I.rollen.ot, was: "Status nachgeführt", text: `${n} Offerten (Demo)`, id: "" });
-      if (fertig) z.log.push({ t: iso(freigabe + 170 * TAG), n: qi * 1000 + 900, wer: I.rollen.vl, was: "Abschluss", text: q.name, id: "" });
     }
     schreib("radar:" + q.name, z);
   });
@@ -765,7 +625,7 @@ async function ladeDemoJahr(standIso = "2027-09-30") {
   const [j, m, t] = standIso.split("-");
   schreib("radar:stand", `${t}.${m}.${j}`);
   schreib("radar:demo", standIso);
-  const aktiv = [...reg].reverse().find((q) => zustandVon(q.name).phase === "freigegeben") || reg[reg.length - 1];
+  const aktiv = [...reg].reverse().find((q) => Object.keys(zustandVon(q.name).erg).length) || reg[reg.length - 1];
   zeigeQuartal(aktiv.name);
   zeigeCockpit();
 }
@@ -776,26 +636,6 @@ async function setzeZurueck() {
   const demo = await fetch("daten/demo_quartal_2027Q1.csv").then((r) => r.text());
   ladeQuartal(demo, "Q1/2027", "Demo: 320 Beispiel-Opportunitäten aus bisherigen Offerten");
   return true;
-}
-// Gemeinsamer Stand für Team und Geschäftsleitung: als Datei weitergeben
-function exportiereJahr() {
-  const daten = { version: 1, exportiert: new Date().toISOString(), stand: lies("radar:stand"), quartale: register().map((q) => ({
-    ...q, rows: lies("radar:rows:" + q.name) || [], zustand: q.name === quartal.name ? zustand : zustandVon(q.name) })) };
-  ladeHerunter(new Blob([JSON.stringify(daten)], { type: "application/json" }), "marktradar_pilotjahr_" + new Date().toISOString().slice(0, 10) + ".json");
-}
-function importiereJahr(datei) {
-  const r = new FileReader();
-  r.onload = () => {
-    try {
-      const d = JSON.parse(r.result);
-      if (!Array.isArray(d.quartale)) throw new Error();
-      d.quartale.forEach((q) => { schreib("radar:rows:" + q.name, q.rows); schreib("radar:" + q.name, q.zustand); });
-      schreib("radar:quartale", d.quartale.map(({ name, quelle }) => ({ name, quelle })).sort((a, b) => sortQ(a.name) - sortQ(b.name)));
-      schreib("radar:stand", d.stand || null);
-      zeigeQuartal(d.quartale[d.quartale.length - 1].name); zeigeCockpit();
-    } catch (e) { alert("Diese Datei ist kein exportiertes Pilotjahr des Marktradars."); }
-  };
-  r.readAsText(datei, "utf-8");
 }
 function ladeHerunter(blob, name) {
   const a = document.createElement("a");
@@ -827,7 +667,6 @@ function waehleTab(b, fokus) {
   $$(".tab").forEach((t) => t.classList.toggle("aktiv", t.id === "tab-" + b.dataset.tab));
   if (fokus) b.focus();
   b.scrollIntoView({ block: "nearest", inline: "nearest" });
-  if (b.dataset.tab === "pilotjahr" && M) zeigeCockpit();
   if (b.dataset.tab === "start" && M) zeigeStart();
   try { localStorage.setItem("radar:tab", b.dataset.tab); } catch (err) { /* egal */ }
 }
@@ -842,11 +681,10 @@ $("#ansicht").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   $$("#ansicht button").forEach((x) => { x.classList.toggle("an", x === b); x.setAttribute("aria-pressed", x === b); }); zeigeListe();
 });
-["#kap", "#entd", "#f-typ", "#suche", "#pilotmodus", "#f-status", "#f-sort"].forEach((s) => $(s).addEventListener("input", () => { if (!quartal.rows.length) return; zeigeListe(); speichere(); }));
+["#kap", "#entd", "#suche", "#f-status"].forEach((s) => $(s).addEventListener("input", () => { if (!quartal.rows.length) return; zeigeListe(); speichere(); }));
 $("#quartal-wahl").addEventListener("change", (e) => zeigeQuartal(e.target.value));
-["#kap", "#entd", "#pilotmodus"].forEach((s) => $(s).addEventListener("change", () => {
-  if (!darf("einstellen")) return;
-  protokolliere(zustand, "Einstellung", `Kapazität ${zustand.kap}, Plätze für Neukunden ${zustand.entd}, Vergleich Liste/AM ${zustand.pilot ? "an" : "aus"}`);
+["#kap", "#entd"].forEach((s) => $(s).addEventListener("change", () => {
+  protokolliere(zustand, "Einstellung", `Offerten ${zustand.kap}, davon Plätze für Neukunden ${zustand.entd}`);
   speichere();
 }));
 ["#f-zust"].forEach((s) => $(s).addEventListener("input", () => quartal.rows.length && zeigeListe()));
@@ -879,7 +717,7 @@ function frageGrund(text) {
   return new Promise((ok) => d.addEventListener("close", () => ok(d.returnValue === "ok" ? $("#grund-text").value : null), { once: true }));
 }
 $("#liste").addEventListener("click", async (e) => {
-  if (e.target.id === "filter-zurueck") { $("#suche").value = ""; $("#f-typ").value = ""; $('#ansicht button[data-v="alle"]').click(); return; }
+  if (e.target.id === "filter-zurueck") { $("#suche").value = ""; $("#f-status").value = ""; $("#f-zust").value = ""; zeigeListe(); return; }
   const b = e.target.closest("button[data-act]"); if (!b) return;
   const id = b.dataset.id, act = b.dataset.act;
   const r = quartal.rows.find((x) => x.id === id);
@@ -897,11 +735,6 @@ $("#liste").addEventListener("click", async (e) => {
 $("#hochladen").addEventListener("click", () => $("#datei").click());
 $("#liste").addEventListener("change", (e) => {
   const t = e.target;
-  if (t.dataset.vorauswahl) {   // Vorauswahl eines AM
-    if (!darf("vorauswahl")) return;
-    if (t.checked) zustand.am[t.dataset.vorauswahl] = 1; else delete zustand.am[t.dataset.vorauswahl];
-    speichere(); zeigeListe(); $(`input[data-vorauswahl="${CSS.escape(t.dataset.vorauswahl)}"]`)?.focus(); return;
-  }
   if (!t.dataset.erg) return;
   const r = quartal.rows.find((x) => x.id === t.dataset.erg);
   if (!r || !darf("status", r)) return;
@@ -909,29 +742,6 @@ $("#liste").addEventListener("change", (e) => {
   if (t.value) zustand.erg[r.id] = t.value; else delete zustand.erg[r.id];
   protokolliere(zustand, "Status", `${r.gemeindename}: ${STATUS_NAME[alt]} → ${STATUS_NAME[t.value]}`, r.id);
   speichere(); zeigeListe(); $(`select[data-erg="${CSS.escape(r.id)}"]`)?.focus();
-});
-// Vorauswahl abgeben, Liste freigeben, Quartal abschliessen
-document.addEventListener("click", (e) => {
-  const id = e.target.id;
-  if (id === "abgeben" && darf("vorauswahl")) {
-    const n = quartal.rows.filter((r) => istMeins(r) && zustand.am[r.id]).length;
-    if (!confirm(`Vorauswahl mit ${n} Fällen abgeben? Danach seht ihr die Liste, könnt die Vorauswahl aber nicht mehr ändern.`)) return;
-    zustand.abgabe[rolle.am] = new Date().toISOString();
-    protokolliere(zustand, "Vorauswahl abgegeben", `${rolle.am}: ${n} Fälle`);
-    speichere(); zeigeListe(); zeigeCockpit();
-  } else if (id === "freigeben" && darf("freigeben")) {
-    const fehlen = I.regionen.length - Object.keys(zustand.abgabe).length;
-    if (!confirm(`${quartal.name} freigeben?${fehlen ? ` ${fehlen} Account Manager haben ihre Vorauswahl noch nicht abgegeben.` : ""} Danach ist die Liste fix.`)) return;
-    zustand.phase = "freigegeben";
-    protokolliere(zustand, "Freigabe", `${quartal.name}: ${auswahl().sortiert.filter((r) => DRIN.has(r.status)).length} Offerten, Kapazität ${zustand.kap}, Plätze für Neukunden ${zustand.entd}${zustand.pilot ? ", Vergleich Liste/AM" : ""}`);
-    speichere(); zeigeListe(); zeigeCockpit();
-  } else if (id === "abschliessen" && darf("abschliessen")) {
-    const offen = auswahl().sortiert.filter((r) => DRIN.has(r.status) && !["gewonnen", "verloren"].includes(normStatus(zustand.erg[r.id]))).length;
-    if (!confirm(`${quartal.name} abschliessen?${offen ? ` ${offen} Offerten sind noch nicht entschieden.` : ""} Danach ist das Quartal nur noch lesbar.`)) return;
-    zustand.phase = "abgeschlossen";
-    protokolliere(zustand, "Abschluss", quartal.name);
-    speichere(); zeigeListe(); zeigeCockpit();
-  }
 });
 // Cockpit: Filter, Status ändern, Quartal öffnen
 $("#cockpit").addEventListener("change", (e) => {
@@ -951,9 +761,6 @@ $("#cockpit").addEventListener("click", (e) => {
   const d = e.target.closest("[data-cdetail]"); if (d) oeffneDetail(d.dataset.dq, d.dataset.cdetail);
   if (e.target.id === "bericht") { document.body.classList.add("druck-cockpit"); print(); document.body.classList.remove("druck-cockpit"); }
 });
-$("#jahr-export").addEventListener("click", exportiereJahr);
-$("#jahr-laden").addEventListener("click", () => $("#jahr-datei").click());
-$("#jahr-datei").addEventListener("change", (e) => { if (e.target.files[0]) importiereJahr(e.target.files[0]); e.target.value = ""; });
 $("#export").addEventListener("click", exportiere);
 $("#datei").addEventListener("change", (e) => leseDatei(e.target.files[0]));
 function leseDatei(f) {

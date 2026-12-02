@@ -99,13 +99,13 @@ window.INHALT = {
      "10 von 80 Plätzen für Entdeckung: Neukunden mit der besten Chance unter dem Schnitt (einstellbar)",
      "Eine Liste, die sich selbst bestätigt und nie Neues lernt"],
     ["Gewinnchancen der Fälle direkt unter dem Schnitt",
-     "Kennzahl «10 Offerten mehr brächten …» als Grundlage für die Kapazitätsfrage",
+     "Hinweis «10 Offerten mehr brächten …» beim Festlegen der Anzahl Offerten – Grundlage für die Kapazitätsfrage",
      "Die 80 als unverrückbar behandeln, statt die Grenze als Entscheid zu zeigen"],
     ["Strategie 2030 «Gesamtpartner»; aus dem CRM: welche Gemeinde welches Produkt schon hat; aus den Typen: was zu ihr passt",
      "«Nächstes Produkt» pro Gemeinde und Filter «Kundinnen: nächstes Produkt»",
      "Jedes Produkt einzeln verkaufen und die Bestandskunden nicht als Gesamtpartner behandeln"],
     ["Der Gewinn 34 statt 14 gilt gegenüber Zufall – nicht gegenüber der Erfahrung der Account Manager. Wert in Franken: CHF 1,7–2,2 Mio. Mehrumsatz pro Jahr, ebenfalls gegenüber Zufall",
-     "Pilotjahr mit Cockpit: Status jeder Offerte, Fortschritt pro Quartal, Gewinnquote; Pilotmodus mit blinder AM-Vorauswahl, Streitfälle je zur Hälfte nach Liste und nach AM",
+     "Pilotjahr: Status jeder Offerte, Fortschritt pro Quartal, Gewinnquote der Liste gegenüber der bisherigen Gewinnquote (Auswahl nach Erfahrung)",
      "Einen Nutzen versprechen, der gegenüber heute vermutlich kleiner ist – und ihn im Pilot nicht messen können"],
     ["Vergangenheit ist nicht Zukunft: ab 2027 kommen wegen E-ID andere Opportunitäten",
      "Warnung, wenn der Mix eines Quartals stark von den Trainingsdaten abweicht",
@@ -117,7 +117,7 @@ window.INHALT = {
     "Das Modell zeigt Zusammenhänge, keine Ursachen: Mehr Kontakte gehen mit mehr Aufträgen einher, aber mehr Anrufe bringen nicht nachweislich mehr Aufträge.",
     "Im Tessin gibt es nur 75 bisherige Offerten – dort deuten wir die Zahlen nicht und zeigen nur einen Hinweis.",
     "Die Offertwert-Schätzung kennt den Gemeindetyp nicht; bei Typ C liegt sie im Mittel CHF 37'000 zu tief.",
-    "Bestandskunden gewinnen auch ohne Liste oft. Diesen Vorsprung schreiben wir nicht dem Modell gut – darum messen wir im Pilot gegen die Auswahl der Account Manager.",
+    "Bestandskunden gewinnen auch ohne Liste oft. Diesen Vorsprung schreiben wir nicht dem Modell gut – darum messen wir im Pilot gegen die bisherige Gewinnquote, nicht gegen Zufall.",
     "Das Schulbau-Signal (viele Neubauten, viele Kinder und Jugendliche) ist ein Hinweis auf Bedarf, kein Wissen über geplante Schulhäuser.",
     "Der Radar vergibt eine Priorität für unsere interne Planung. Gemeinden sehen nie eine Zahl.",
   ],
@@ -147,28 +147,23 @@ window.INHALT = {
     ["Romandie West", ["GE", "VD"]],
     ["Romandie Nord", ["NE", "JU", "FR", "VS"]],
   ],
-  phasen: {
-    vorauswahl: "Vorauswahl der Account Manager",
-    freigegeben: "Freigegeben – in Bearbeitung",
-    abgeschlossen: "Abgeschlossen",
-  },
   // Vorab mit der Geschäftsleitung vereinbarte Entscheidungsregel
   entscheidRegel: {
     vorsprung: 0.05,
-    text: "Der Pilot gilt als erfolgreich, wenn die Gewinnquote «nur Liste» nach vier Quartalen mindestens 5 Prozentpunkte über «nur AM» liegt.",
+    text: "Der Pilot gilt als erfolgreich, wenn die Offerten der Liste nach vier Quartalen mindestens 5 Prozentpunkte öfter gewonnen werden als bisher (2017–2025 rund 17 %, ausgewählt nach Erfahrung).",
   },
 
   // Kurze Einführung pro Rolle (erscheint beim ersten Besuch, jederzeit über «So funktioniert's»)
   hilfe: {
     ot: ["Offert-Team", [
       "<b>Übersicht</b> zeigt, was überfällig ist und was in den nächsten zwei Wochen fällig wird.",
-      "<b>Board</b> in der Offertliste: eine Karte pro Offerte. Mit «Weiter →» rückt sie in den nächsten Schritt.",
+      "<b>Offertliste:</b> Status direkt in der Liste nachführen. Mit «Region» und «Status» findet ihr eure Fälle schnell.",
       "<b>Details</b> zu jeder Offerte: Begründung, Offertwert, Frist, Notizen und Verlauf.",
     ]],
     vl: ["Vertriebsleitung", [
-      "<b>Übersicht</b> zeigt, was euren Entscheid braucht: Freigaben, Verzug, Einwände der Account Manager.",
-      "<b>Offertliste:</b> Kapazität und Plätze für Neukunden einstellen, die Liste freigeben und das Quartal abschliessen.",
-      "<b>Übersicht:</b> dazu das Pilotjahr im Detail – Fortschritt pro Quartal, Liste gegen Erfahrung, Verlauf und Bericht.",
+      "<b>Übersicht</b> zeigt, was euren Entscheid braucht: Verzug und Einwände der Account Manager.",
+      "<b>Offertliste:</b> vor Beginn des Quartals die Anzahl Offerten und Plätze für Neukunden festlegen (unter «Einstellungen und Daten») und die Liste mit den Account Managern besprechen.",
+      "<b>Übersicht:</b> dazu das Pilotjahr im Detail – Fortschritt pro Quartal, Gewinnquote, Verlauf und Bericht.",
     ]],
     gl: ["Geschäftsleitung", [
       "<b>Übersicht:</b> ein Satz, drei Zahlen und eine Ampel – liegt der Pilot im Plan?",
@@ -179,19 +174,18 @@ window.INHALT = {
 
   // So läuft das Pilotjahr (Cockpit)
   pilotSchritte: [
-    "<b>Ein Jahr, vier Quartale:</b> Q1 bis Q4 2027, je 80 Offerten – rund 320 Offerten. Das reicht, damit Zufallsschwankungen (etwa ±5 Aufträge pro Quartal) den Vergleich nicht verdecken, und auch spät entscheidende Gemeinden fliessen ein.",
-    "<b>Vorauswahl:</b> Zu Beginn jedes Quartals markiert jeder Account Manager in seiner Region, welche Opportunitäten er offerieren würde. Er wählt, bevor er die Liste mit den Gewinnchancen sieht; im Betrieb regelt das sein Login. Im MVP simuliert der Demo-Stand diese Vorauswahl.",
-    "<b>Freigabe:</b> Die Vertriebsleitung gibt die 80 Offerten frei. Danach ist die Liste fix; Änderungen nur mit Begründung, alles wird im Verlauf protokolliert.",
-    "<b>Pilotmodus:</b> 10 Entdeckungsplätze für Neukunden bleiben reserviert. Fälle, die Liste und AM beide wählen, werden offeriert; die übrigen Plätze teilen sich je zur Hälfte «nur Liste» und «nur AM».",
-    "Jede Offerte hat einen Status: <b>Geplant → In Bearbeitung → Offeriert → Gewonnen oder Verloren</b>. Das Offert-Team pflegt ihn laufend; das Cockpit zeigt den Stand für Team und Geschäftsleitung.",
-    "Nach zwei Quartalen Zwischenbilanz, nach vier Quartalen Entscheid über den Betrieb – an der vorab vereinbarten Zahl: Gewinnquote «nur Liste» gegen «nur AM».",
+    "<b>Ein Jahr, vier Quartale:</b> Q1 bis Q4 2027, je 80 Offerten – rund 320 Offerten. Das reicht, damit Zufallsschwankungen (etwa ±5 Aufträge pro Quartal) das Ergebnis nicht verdecken, und auch spät entscheidende Gemeinden fliessen ein.",
+    "<b>Zu Beginn jedes Quartals</b> legt die Vertriebsleitung die Anzahl Offerten fest (80, davon 10 Plätze für Neukunden). Die Account Manager können Fälle mit Begründung hinzufügen oder herausnehmen; jede Änderung steht im Verlauf.",
+    "Jede Offerte hat einen Status: <b>Geplant → In Bearbeitung → Offeriert → Gewonnen oder Verloren</b>. Das Offert-Team pflegt ihn laufend; die Übersicht zeigt den Stand für Team und Geschäftsleitung.",
+    "<b>Gemessen wird</b>, wie oft die Offerten der Liste gewonnen werden – gegenüber der bisherigen Gewinnquote (rund 17 %, ausgewählt nach Erfahrung) und gegenüber dem, was das Modell erwartet.",
+    "Nach zwei Quartalen Zwischenbilanz, nach vier Quartalen Entscheid über den Betrieb – an der vorab vereinbarten Zahl.",
   ],
 
   // Was wir von der Geschäftsleitung brauchen (Antrag)
   antrag: [
     "Freigabe für einen Pilot über ein Jahr: Q1 bis Q4 2027, je 80 Offerten pro Quartal – Start mitten in der E-ID-Welle.",
     "Zugang zu den CRM-Daten der Opportunitäten und Ergebnissen, ohne Personendaten.",
-    "Zeit der Account Manager: Vorauswahl vor dem Blick auf die Liste und Ergebnisse eintragen.",
-    "Vorab vereinbart: Entscheidungszahl nach dem Pilotjahr – Gewinnquote der Streitfälle «nach Liste» gegen «nach AM»; nach zwei Quartalen eine Zwischenbilanz im Cockpit.",
+    "Zeit der Account Manager und des Offert-Teams: Liste zu Beginn des Quartals besprechen und den Status jeder Offerte laufend nachführen.",
+    "Vorab vereinbart: Entscheidungszahl nach dem Pilotjahr – Gewinnquote der Liste gegenüber der bisherigen Gewinnquote; nach zwei Quartalen eine Zwischenbilanz.",
   ],
 };
