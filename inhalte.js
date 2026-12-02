@@ -34,6 +34,16 @@ window.INHALT = {
   // Umsatz der Gemanda AG 2025 laut Case (CHF Mio.) – Grösse für die Einordnung in der Übersicht der Geschäftsleitung
   umsatzVorjahrMio: 64,
 
+  // Warum eine Offerte verloren ging – wird bei «Verloren» erfasst und in der Übersicht ausgewertet
+  verlustgruende: [
+    ["preis", "Preis zu hoch"],
+    ["konkurrenz", "Konkurrenz bevorzugt (Lösung, Referenzen)"],
+    ["budget", "Kein Budget oder Projekt verschoben"],
+    ["anforderung", "Anforderungen nicht erfüllt"],
+    ["bestehend", "Bleibt beim bisherigen Anbieter"],
+    ["anderes", "Anderes"],
+  ],
+
   datenhinweis:
     "Kennzahlen für den Unterricht verändert – keine Aussagen über einzelne Gemeinden. " +
     "Gemeindename, BFS-Nummer, Kanton und Sprachgebiet sind echt; Gemanda AG und alle Offerten sind frei erfunden.",
@@ -83,7 +93,7 @@ window.INHALT = {
     ["Vier Gemeindetypen (Block 2: PCA und k-means)",
      "Typ in jeder Zeile; Ansicht «Gemeinden» mit Produktempfehlung und Handlung pro Typ",
      "Produkt nach Grösse oder Bauchgefühl empfehlen – an allen Gemeinden dasselbe verkaufen"],
-    ["Typ C: 28 % aller Gemeinden, aber nur 11 % der Offerten – und 32 % gewonnen; gut die Hälfte in der Romandie",
+    ["Typ C: 28 % aller Gemeinden, aber nur 11 % der Offerten – und 33 % gewonnen; gut die Hälfte in der Romandie",
      "Ansicht «Gemeinden»: Filter Typ C und «Noch nie offeriert», Hinweis Romandie",
      "Weiter vor allem in Zentrums- und Agglomerationsgemeinden offerieren, wo wir seltener gewinnen"],
     ["Gewinnchance pro Fall (Schritt 5): mit der Liste rund 34 statt rund 14 Aufträge aus 80 Offerten, je nach Aufteilung 34 bis 37",
@@ -105,11 +115,14 @@ window.INHALT = {
      "Hinweis «10 Offerten mehr brächten …» beim Festlegen der Anzahl Offerten – Grundlage für die Kapazitätsfrage",
      "Die 80 als unverrückbar behandeln, statt die Grenze als Entscheid zu zeigen"],
     ["Strategie 2030 «Gesamtpartner»; aus dem CRM: welche Gemeinde welches Produkt schon hat; aus den Typen: was zu ihr passt",
-     "«Nächstes Produkt» pro Gemeinde und Filter «Kundinnen: nächstes Produkt»",
+     "«Nächstes Produkt» pro Gemeinde in der Ansicht «Gemeinden» und im Gemeinde-Profil",
      "Jedes Produkt einzeln verkaufen und die Bestandskunden nicht als Gesamtpartner behandeln"],
     ["Der Gewinn 34 statt 14 gilt gegenüber Zufall – nicht gegenüber der Erfahrung der Account Manager. Wert in Franken: CHF 1,7–2,2 Mio. Mehrumsatz pro Jahr, ebenfalls gegenüber Zufall",
      "Pilotjahr: Status jeder Offerte, Fortschritt pro Quartal, Gewinnquote der Liste gegenüber der bisherigen Gewinnquote (Auswahl nach Erfahrung)",
      "Einen Nutzen versprechen, der gegenüber heute vermutlich kleiner ist – und ihn im Pilot nicht messen können"],
+    ["Die Daten 2017–2025 sagen nur, ob wir gewonnen haben – nicht, warum wir verlieren, und nicht, was der Vertrag am Ende wert war",
+     "Bei «Verloren» den Grund, bei «Gewonnen» den echten Auftragswert erfassen; Auswertung «Warum wir verlieren» in der Übersicht",
+     "Ein Pilotjahr lang offerieren, ohne zu lernen, warum wir bei Typ A so selten gewinnen – und Umsatz nur schätzen"],
     ["Vergangenheit ist nicht Zukunft: ab 2027 kommen wegen E-ID andere Opportunitäten",
      "Warnung, wenn der Mix eines Quartals stark von den Trainingsdaten abweicht",
      "Das Modell blind weiterverwenden, obwohl sich der Markt verschoben hat"],
@@ -157,8 +170,8 @@ window.INHALT = {
   // So läuft das Pilotjahr (Cockpit)
   pilotSchritte: [
     "<b>Ein Jahr, vier Quartale:</b> Q1 bis Q4 2027, je 80 Offerten – rund 320 Offerten. Das reicht, damit Zufallsschwankungen (etwa ±5 Aufträge pro Quartal) das Ergebnis nicht verdecken, und auch spät entscheidende Gemeinden fliessen ein.",
-    "<b>Zu Beginn jedes Quartals</b> legt die Vertriebsleitung die Anzahl Offerten fest (80, davon 10 Plätze für Neukunden). Die Account Manager können Fälle mit Begründung hinzufügen oder herausnehmen; jede Änderung steht im Verlauf.",
-    "Jede Offerte hat einen Status: <b>Geplant → In Bearbeitung → Offeriert → Gewonnen oder Verloren</b>. Das Offert-Team pflegt ihn laufend; die Übersicht zeigt den Stand für Team und Geschäftsleitung.",
+    "<b>Zu Beginn jedes Quartals</b> legt die Vertriebsleitung die Anzahl Offerten fest (80, davon 10 Plätze für Neukunden). Jede Änderung steht im Verlauf.",
+    "Jede Offerte hat einen Status: <b>Geplant → In Bearbeitung → Offeriert → Gewonnen oder Verloren</b>. Das Offert-Team pflegt ihn laufend. Bei «Verloren» wird der Grund erfasst, bei «Gewonnen» der echte Auftragswert.",
     "<b>Gemessen wird</b>, wie oft die Offerten der Liste gewonnen werden – gegenüber der bisherigen Gewinnquote (rund 17 %, ausgewählt nach Erfahrung) und gegenüber dem, was das Modell erwartet.",
     "Nach zwei Quartalen Zwischenbilanz, nach vier Quartalen Entscheid über den Betrieb – an der vorab vereinbarten Zahl.",
   ],

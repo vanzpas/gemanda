@@ -1,5 +1,5 @@
 /* GovTech-Marktradar · Ansichten für die tägliche Arbeit:
-   Übersicht pro Rolle, Offertliste, Detailansicht, Gemeinde-Profil, Einführung.
+   Übersicht pro Rolle, Offertliste, Detailansicht, Gemeinde-Profil.
    Nutzt die Fachlogik aus app.js unverändert. */
 "use strict";
 
@@ -54,8 +54,8 @@ function zeigeKompakt(oben, unten, ansicht, kap) {
     const drin = DRIN.has(r.status), name = esc(r.gemeindename);
     const platz = PLATZ[r.status] && r.status !== "liste" ? ` <span class="marke ${PLATZ[r.status][0]}">${PLATZ[r.status][1]}</span>` : "";
     const status = drin ? `${darf("status", r) ? statusWahl(r.id, name) : statusText(normStatus(zustand.erg[r.id]))}${fristMarke(r, zustand)}`
-      : `<span class="weg">${r.status === "raus" ? "vom AM herausgenommen" : esc(weg(r))}</span>`;
-    return `<tr class="${drin ? "" : r.status === "raus" ? "raus" : "unter"}">
+      : `<span class="weg">${esc(weg(r))}</span>`;
+    return `<tr class="${drin ? "" : "unter"}">
       <td class="n nur-gross">${r.rang}</td>
       <td class="voll"><span class="nur-klein klein">Priorität ${r.rang} · </span><button class="link gem-name" type="button" data-detail="${esc(r.id)}">${name}</button> <span class="klein">${esc(r.kanton || "")}</span>${platz}
         <span class="meta">${chip(r.gemeindetyp)} ${esc(r.produktlinie)} · ${r.bestandskunde === "ja" ? "Bestandskunde" : "Neukunde"} · ${esc(zustaendig(r))}</span></td>
@@ -85,10 +85,13 @@ function oeffneDetail(q, id, nurNeu = false) {
   const T = I.typen[r.gemeindetyp], bfs = r.bfs_nr || GEM.find((g) => g.name === r.gemeindename)?.bfs;
   const notizen = z.notiz?.[r.id] || [], verlauf = (z.log || []).filter((l) => l.id === r.id).slice().reverse();
   const kannNotiz = true;
-  const amKnopf = !aktuell || r.stadt || !darf("reinraus", r) ? "" : drin
-    ? `<button class="knopf sek klein-k" type="button" data-act="raus" data-id="${esc(r.id)}">Herausnehmen …</button>`
-    : z.over[r.id] === "raus" ? `<button class="knopf sek klein-k" type="button" data-act="zurueck" data-id="${esc(r.id)}">Zurücknehmen</button>`
-    : `<button class="knopf sek klein-k" type="button" data-act="rein" data-id="${esc(r.id)}">Auf die Liste nehmen …</button>`;
+  const ab = abschlussVon(z, r.id), darfAendern = darf("status", r, z);
+  // Abschluss: bei «Verloren» der Grund, bei «Gewonnen» der echte Auftragswert – jederzeit änderbar
+  const abschluss = st === "verloren" ? `<div class="stand-zeile"><label class="klein" for="d-grund">Grund</label>
+      ${darfAendern ? `<select class="feld" id="d-grund"><option value="">– noch nicht erfasst –</option>${I.verlustgruende.map(([k, n]) => `<option value="${k}" ${ab.grund === k ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>` : `<span>${esc(VERLUST[ab.grund] || "–")}</span>`}</div>`
+    : st === "gewonnen" ? `<div class="stand-zeile"><label class="klein" for="d-wert">Auftragswert (CHF, 5 Jahre)</label>
+      ${darfAendern ? `<input class="feld" id="d-wert" inputmode="numeric" autocomplete="off" placeholder="noch nicht erfasst" value="${ab.wert != null ? zahl(Math.round(ab.wert * 1000)) : ""}">` : `<span>${ab.wert != null ? chf(ab.wert) : "–"}</span>`}
+      <span class="klein">Schätzung: ${rundCHF(r.wert)}</span></div>` : "";
   $("#detail-inhalt").innerHTML = `
     <div class="blatt-kopf"><div><p class="klein">${esc(q)} · Priorität ${r.rang} von ${n}</p><h2 id="detail-titel">${esc(r.gemeindename)} <span class="klein">${esc(r.kanton || "")}</span></h2>
       <p class="meta">${chip(r.gemeindetyp, true)} · ${zahl(r.einwohner)} Einwohner · ${r.bestandskunde === "ja" ? "Bestandskunde" : "Neukunde"} · zuständig: ${esc(zustaendig(r))}</p></div>
@@ -99,17 +102,16 @@ function oeffneDetail(q, id, nurNeu = false) {
     <dl class="fakten">
       <dt>Produkt</dt><dd>${esc(r.produktlinie)}</dd><dt>Quelle</dt><dd>${esc(r.quelle)}</dd><dt>Verfahren</dt><dd>${esc(r.verfahren)}</dd>
       <dt>Kontakte (12 Monate)</dt><dd>${r.kontakte_12m}</dd>
-      <dt>Offertwert</dt><dd>${rundCHF(r.wert)} <span class="klein">– wahrscheinlich zwischen CHF ${zahl(Math.round(r.unten) * 1000)} und ${zahl(Math.round(r.oben) * 1000)} (5 Jahre)</span></dd>
+      <dt>Offertwert</dt><dd>${rundCHF(r.wert)} <span class="klein">– ${r.unten < 10 ? `wahrscheinlich höchstens CHF ${zahl(Math.round(r.oben) * 1000)}` : `wahrscheinlich zwischen CHF ${zahl(Math.round(r.unten) * 1000)} und ${zahl(Math.round(r.oben) * 1000)}`} (5 Jahre)</span></dd>
       <dt>Wert × Chance</dt><dd>${rundCHF(r.erwartet)}</dd>
       <dt>Platz</dt><dd>${PLATZ[r.status] ? `<span class="marke ${PLATZ[r.status][0]}">${PLATZ[r.status][1]}</span>` : `unter dem Schnitt – Weg: ${esc(weg(r))}`}</dd>
-      ${z.over[r.id + ":grund"] ? `<dt>Grund Account Manager</dt><dd>${esc(z.over[r.id + ":grund"])}</dd>` : ""}
     </dl>
     ${drin ? `<h3>Stand</h3>
       <div class="stand-zeile">${darf("status", r, z) ? `<select class="feld status-wahl" id="d-status" data-st="${st || "geplant"}" aria-label="Status">${STATUS.map(([k, t]) => `<option value="${k}" ${st === k ? "selected" : ""}>${t}</option>`).join("")}</select>` : statusText(st)}
         ${weiterKnoepfe(r, z, q)}</div>
       <div class="stand-zeile"><label class="klein" for="d-frist">Eingabefrist</label>
-        ${darf("status", r, z) ? `<input type="date" class="feld" id="d-frist" value="${fi.f || ""}">` : `<span>${fi.f ? kurzDatum(fi.f) : "–"}</span>`} ${fristMarke(r, z)}</div>` : ""}
-    ${amKnopf ? `<div class="stand-zeile">${amKnopf}</div>` : ""}
+        ${darf("status", r, z) ? `<input type="date" class="feld" id="d-frist" value="${fi.f || ""}">` : `<span>${fi.f ? kurzDatum(fi.f) : "–"}</span>`} ${fristMarke(r, z)}</div>
+      ${abschluss}` : ""}
     <h3>Notizen</h3>
     ${notizen.length ? `<ul class="verlauf">${notizen.slice().reverse().map((x) => `<li><span class="klein">${new Date(x.t).toLocaleDateString("de-CH")} · ${esc(x.wer)}</span><br>${esc(x.text)}</li>`).join("")}</ul>` : '<p class="klein">Noch keine Notizen.</p>'}
     ${kannNotiz ? `<label class="sr-only" for="d-notiz">Neue Notiz</label><textarea id="d-notiz" class="feld" rows="2" maxlength="300" placeholder="Notiz für das Team, z. B. «Gemeinderat entscheidet im März». Keine Personendaten."></textarea>
@@ -120,10 +122,17 @@ function oeffneDetail(q, id, nurNeu = false) {
   const d = $("#detail");
   if (!d.open) { d.showModal(); if (!nurNeu) d.querySelector("[data-schliessen]").focus(); }
 }
-$("#detail").addEventListener("change", (e) => {
+$("#detail").addEventListener("change", async (e) => {
   if (!detailKontext) return;
   const { q, id } = detailKontext, { z, r } = zeileVon(q, id);
-  if (e.target.id === "d-status") { setzeStatus(q, id, e.target.value, r); aktualisiereAlles(); $("#d-status")?.focus(); }
+  if (e.target.id === "d-status") { await aendereStatus(q, id, e.target.value, r); aktualisiereAlles(); $("#d-status")?.focus(); }
+  if (e.target.id === "d-grund" && darf("status", r, z)) { speichereAbschluss(q, z, r, { grund: e.target.value }); aktualisiereAlles(); $("#d-grund")?.focus(); }
+  if (e.target.id === "d-wert" && darf("status", r, z)) {
+    const w = leseFranken(e.target.value);
+    if (e.target.value.trim() && w == null) { e.target.setCustomValidity("Bitte einen Betrag in Franken eingeben, z. B. 120000."); e.target.reportValidity(); return; }
+    e.target.setCustomValidity("");
+    speichereAbschluss(q, z, r, { wert: w }); aktualisiereAlles(); $("#d-wert")?.focus();
+  }
   if (e.target.id === "d-frist" && darf("status", r, z)) {
     if (e.target.value) z.frist[id] = e.target.value; else delete z.frist[id];
     protokolliere(z, "Frist", `${r.gemeindename}: ${e.target.value ? kurzDatum(e.target.value) : "entfernt"}`, id);
@@ -139,9 +148,6 @@ $("#detail").addEventListener("click", (e) => {
     protokolliere(z, "Notiz", `${r.gemeindename}: ${text}`, id);
     schreib("radar:" + q, z); oeffneDetail(q, id, true);
   }
-  // Herausnehmen / hinzufügen läuft über den bestehenden Dialog mit Begründung
-  const b = e.target.closest("button[data-act]");
-  if (b) { $("#detail").close(); $("#liste").dispatchEvent(new CustomEvent("am-entscheid", { detail: b })); }
 });
 $("#detail").addEventListener("close", () => { detailKontext = null; });
 
@@ -192,7 +198,9 @@ function jahrKennzahlen(Q) {
   const verh = erw ? z.gewonnen / erw : null;
   const gewonnen = alle.filter((r) => r.st === "gewonnen"), neu = gewonnen.filter((r) => r.bestandskunde === "nein");
   return { alle, z, entsch, erw, R: regelStand(entsch), ueber: alle.filter((r) => fristInfo(r, r.z).ueber),
-    wertGew: gewonnen.reduce((s, r) => s + r.wert, 0), neuGew: neu.length,
+    wertGew: gewonnen.reduce((s, r) => s + wertVon(r, r.z), 0), neuGew: neu.length,
+    wertEcht: gewonnen.filter((r) => abschlussVon(r.z, r.id).wert != null).length,
+    offenAbschluss: alle.filter((r) => (r.st === "gewonnen" && abschlussVon(r.z, r.id).wert == null) || (r.st === "verloren" && !abschlussVon(r.z, r.id).grund)).length,
     neuGemeinden: new Set(neu.map((r) => r.gemeindename + "|" + r.kanton)).size, neuPlaetze: neu.filter((r) => r.status === "entd").length,
     bestandGew: gewonnen.length - neu.length,
     bisherAuftraege: entsch.length * M.kennzahlen.ja_anteil,   // so viele Aufträge mit der bisherigen Gewinnquote
@@ -273,7 +281,7 @@ function zeigeStart() {
     <h3 class="kachel-gruppe">Umsatz und Wachstum</h3>
     <div class="drei-kacheln">
       <div class="kachel"><span class="kachel-titel">Umsatz pro Jahr</span><b>${mio(proJahr)}</b>
-        <span>aus den gewonnenen Aufträgen · Vertragswert über 5 Jahre: ${mio(k.wertGew)}${I.umsatzVorjahrMio ? ` · ≈ ${zahl(proJahr / 10 / I.umsatzVorjahrMio, 1)} % des Umsatzes 2025 (CHF ${I.umsatzVorjahrMio} Mio.)` : ""}</span></div>
+        <span>aus den gewonnenen Aufträgen${k.z.gewonnen ? (k.wertEcht === k.z.gewonnen ? " (alle mit echtem Vertragswert)" : ` (${k.wertEcht} von ${k.z.gewonnen} mit echtem Vertragswert, die übrigen geschätzt)`) : ""} · über 5 Jahre: ${mio(k.wertGew)}${I.umsatzVorjahrMio ? ` · ≈ ${zahl(proJahr / 10 / I.umsatzVorjahrMio, 1)} % des Umsatzes 2025 (CHF ${I.umsatzVorjahrMio} Mio.)` : ""}</span></div>
       <div class="kachel"><span class="kachel-titel">Neue Kundinnen</span><b>${k.neuGemeinden} <small>Gemeinden</small></b>
         <span>haben zum ersten Mal ein Gemanda-Produkt gekauft${k.neuPlaetze ? ` – ${k.neuPlaetze} davon über die Plätze für Neukunden` : ""}</span></div>
       <div class="kachel"><span class="kachel-titel">Bestehende Kundinnen</span><b>${k.bestandGew} <small>Aufträge</small></b>
@@ -285,6 +293,7 @@ function zeigeStart() {
     const entscheide = [];
     if (bilanz) entscheide.push(`<li><b>${esc(bilanz[0])}</b> für die Geschäftsleitung vorbereiten.</li>`);
     if (k.R.stufe === "nein") entscheide.push(`<li><b>Entscheidungsregel zurzeit nicht erfüllt</b> – Ursachen klären, bevor die Geschäftsleitung fragt.</li>`);
+    if (k.offenAbschluss >= 3) entscheide.push(`<li><b>${k.offenAbschluss} Abschlüsse ohne Verlustgrund oder Auftragswert</b> – nachtragen lassen, sonst fehlen sie in der Auswertung.</li>`);
     reg.zeilen.filter((z) => z.ueber >= 3).slice(0, 3).forEach((z) => entscheide.push(`<li><b>${esc(z.n)}: ${z.ueber} Offerten überfällig</b> – mit dem Account Manager klären.</li>`));
     inhalt = `<div class="drei-kacheln">${kachelGewonnen}${kachelQuote}
       <div class="kachel${k.ueber.length ? " rot" : ""}"><span class="kachel-titel">Überfällig</span><b>${k.ueber.length}</b><span>Frist verpasst, noch nicht offeriert</span></div></div>
@@ -371,8 +380,7 @@ document.addEventListener("click", (e) => {
   const w = e.target.closest("[data-wid]");
   if (w) {
     const { r } = zeileVon(w.dataset.wq, w.dataset.wid);
-    setzeStatus(w.dataset.wq, w.dataset.wid, w.dataset.zu, r);
-    aktualisiereAlles();
+    aendereStatus(w.dataset.wq, w.dataset.wid, w.dataset.zu, r).then(aktualisiereAlles);
     return;
   }
   const rg = e.target.closest("[data-region]");   // Stand pro Region → Offertliste dieser Region
@@ -384,12 +392,6 @@ document.addEventListener("click", (e) => {
     waehleTab($("#t-" + zum.dataset.zum));
     scrollTo(0, 0);
   }
-});
-// Herausnehmen / hinzufügen aus der Detailansicht
-$("#liste").addEventListener("am-entscheid", (e) => {
-  const b = e.detail, klon = document.createElement("button");
-  klon.dataset.act = b.dataset.act; klon.dataset.id = b.dataset.id; klon.style.display = "none";
-  $("#liste").appendChild(klon); klon.click(); klon.remove();
 });
 
 // Starten

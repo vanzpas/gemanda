@@ -144,8 +144,6 @@ tr.schnitt td{padding:0;border-bottom:0}
 tr.schnitt td div{background:var(--gold-h);color:var(--gold);font-weight:700;padding:10px 12px;font-size:13px;border-top:2px solid var(--gold);border-bottom:1px solid var(--gold-rand)}
 tr.unter td{background:var(--grau-h);color:var(--grau)}
 tr.unter td b{color:var(--text);font-weight:600}
-tr.raus td{background:var(--grau-h);color:var(--grau-hell)}
-tr.raus td b{text-decoration:line-through}
 .leer td{text-align:center;padding:36px 16px!important;color:var(--grau);background:var(--flaeche)!important}
 
 /* Typ-Kennzeichnung: Farbpunkt + Text (nie Farbe allein) */
@@ -154,7 +152,6 @@ tr.raus td b{text-decoration:line-through}
 .marke{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12.5px;font-weight:600;white-space:nowrap;border:1px solid var(--linie);color:var(--grau);background:var(--flaeche)}
 .marke.liste{background:var(--blau-h);color:var(--blau);border-color:var(--blau-rand)}
 .marke.entd{background:var(--gruen-h);color:var(--gruen);border-color:var(--gruen-rand)}
-.marke.am{background:var(--gold-h);color:var(--gold);border-color:var(--gold-rand)}
 .weg{font-size:13px;color:var(--grau)}
 .balken{display:flex;align-items:center;gap:8px;justify-content:flex-end}
 .balken i{display:block;height:6px;border-radius:3px;background:var(--blau);min-width:2px}
@@ -162,7 +159,6 @@ tr.raus td b{text-decoration:line-through}
 .warnzeile{display:block;font-size:12.5px;color:var(--gold);margin-top:4px;line-height:1.4}
 .begr{font-size:13px;color:var(--grau);min-width:220px;max-width:320px}
 .platz{min-width:150px}
-.am-knopf{margin-top:8px}
 .gem-name{font-weight:600}
 .meta{display:block;font-size:12.5px;color:var(--grau)}
 
@@ -249,7 +245,6 @@ dialog .knoepfe{justify-content:flex-end}
   table.t td.n{text-align:left;white-space:normal}
   table.t tbody tr:hover td{background:transparent}
   tr.unter{background:var(--grau-h)!important}
-  tr.raus{opacity:.75}
   .balken{justify-content:flex-start}
   .begr{min-width:0;max-width:none}
   tr.schnitt{display:block;padding:0;border:0;box-shadow:none;background:transparent}
@@ -483,3 +478,10 @@ details.daten[open] summary{border-bottom:1px solid var(--linie)}
 .untereinander table.t{table-layout:fixed;width:100%}
 .untereinander table.t th:first-child{width:40%}
 .untereinander table.t th.n{text-align:right}
+
+/* Abschluss einer Offerte: Verlustgrund oder echter Auftragswert */
+#abschluss form{padding:24px;max-width:440px}
+#abschluss .feld{width:100%;box-sizing:border-box}
+.gruende{border:0;margin:8px 0 0;padding:0;display:grid;gap:6px}
+.gruende label{display:flex;gap:8px;align-items:center;padding:8px 10px;border:1px solid var(--linie);border-radius:var(--r-s);cursor:pointer;min-height:40px}
+.gruende label:has(input:checked){border-color:var(--blau);background:var(--zeile-hover)}

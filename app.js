@@ -19,8 +19,8 @@ const info = (text, label) => `<span class="info" tabindex="0" role="button" ari
 
 let M, GEM, GEM_BFS;            // Modell, Gemeinden
 let quartal = { name: "", quelle: "", rows: [] };
-let zustand = leerZustand();     // pro Quartal: Entscheide der Account Manager, Status, Fristen, Notizen, Verlauf
-function leerZustand() { return { over: {}, erg: {}, frist: {}, notiz: {}, kap: 80, entd: 10, log: [] }; }
+let zustand = leerZustand();     // pro Quartal: Status, Abschluss (Verlustgrund, echter Wert), Fristen, Notizen, Verlauf
+function leerZustand() { return { erg: {}, abschluss: {}, frist: {}, notiz: {}, kap: 80, entd: 10, log: [] }; }
 
 // Status einer Offerte auf der Liste (gespeichert in zustand.erg)
 const STATUS = [
@@ -30,6 +30,10 @@ const STATUS = [
 const STATUS_NAME = Object.fromEntries(STATUS);
 const STATUS_FARBE = { "": "#c5ced8", bearbeitung: "#c9962b", offeriert: "#2a78d6", gewonnen: "#1a8a5f", verloren: "#b3261e" };
 const normStatus = (s) => (s === "offen" ? "offeriert" : s || "");
+// Abschluss: Verlustgrund bei «Verloren», echter Auftragswert (CHF 1'000, 5 Jahre) bei «Gewonnen»
+const VERLUST = Object.fromEntries(I.verlustgruende);
+const abschlussVon = (z, id) => (z.abschluss && z.abschluss[id]) || {};
+const wertVon = (r, z) => (abschlussVon(z, r.id).wert ?? r.wert);   // echter Wert, sonst Schätzung
 
 // Speicher: Quartale bleiben im Browser erhalten. Ohne Speicher (privates Fenster) läuft alles im Arbeitsspeicher.
 const ERSATZ = new Map();
@@ -150,7 +154,9 @@ function ladeQuartal(text, name, quelle) {
   const z = zustandVon(name);
   let zurueck = 0;
   rows.forEach((r) => {
-    if (["rein", "raus"].includes(r.am_entscheid)) { z.over[r.id] = r.am_entscheid; if (r.am_grund) z.over[r.id + ":grund"] = r.am_grund; }
+    const gr = I.verlustgruende.find(([k, n]) => r.verlustgrund === k || r.verlustgrund === n);
+    const aw = Number(String(r.auftragswert_chf1000 || "").replace(/'/g, ""));
+    if (gr || (r.auftragswert_chf1000 && isFinite(aw))) z.abschluss[r.id] = { ...(gr ? { grund: gr[0] } : {}), ...(r.auftragswert_chf1000 && isFinite(aw) ? { wert: aw } : {}) };
     if (/^\d{4}-\d{2}-\d{2}$/.test(r.frist || "")) z.frist[r.id] = r.frist;
     const st = normStatus(r.status || r.ergebnis);
     if (st && STATUS_NAME[st]) { z.erg[r.id] = st; zurueck++; }
@@ -249,18 +255,17 @@ function auswahlFuer(rows, zustand) {
   const entd = Math.min(kap, Math.max(0, +zustand.entd || 0));
   const sortiert = [...rows].sort((a, b) => b.chance - a.chance || a.id.localeCompare(b.id));
   sortiert.forEach((r, i) => { r.rang = i + 1; r.status = "unter"; });
-  const frei = sortiert.filter((r) => !r.stadt && zustand.over[r.id] !== "raus");
-  sortiert.forEach((r) => { if (r.stadt) r.status = "stadt"; else if (zustand.over[r.id] === "raus") r.status = "raus"; });
+  const frei = sortiert.filter((r) => !r.stadt);
+  sortiert.forEach((r) => { if (r.stadt) r.status = "stadt"; });
   let n = 0;
-  frei.filter((r) => zustand.over[r.id] === "rein").forEach((r) => { r.status = "am"; n++; });
   for (const r of frei) { if (n >= kap - entd) break; if (r.status === "unter") { r.status = "liste"; n++; } }
   for (const r of frei) { if (n >= kap) break; if (r.status === "unter" && r.bestandskunde === "nein") { r.status = "entd"; n++; } }
   for (const r of frei) { if (n >= kap) break; if (r.status === "unter") { r.status = "liste"; n++; } }
 
   return { sortiert, kap, frei };
 }
-const DRIN = new Set(["liste", "entd", "am"]);
-const PLATZ = { liste: ["liste", "Liste"], entd: ["entd", "Platz für Neukunden"], am: ["am", "vom AM hinzugefügt"] };
+const DRIN = new Set(["liste", "entd"]);
+const PLATZ = { liste: ["liste", "Liste"], entd: ["entd", "Platz für Neukunden"] };
 
 // ------------------------------------------------------------ Offertliste zeigen
 function zeigeListe() {
@@ -322,12 +327,13 @@ function exportiere() {
   const { sortiert } = auswahl();
   const sp = ["rang", "id", "bfs_nr", "gemeindename", "kanton", "sprachregion", "gemeindetyp", "einwohner", "produktlinie", "quelle", "verfahren", "bestandskunde", "kontakte_12m",
     "gewinnchance_pct", "offertwert_chf1000", "bandbreite_von", "bandbreite_bis", "erwarteter_wert_chf1000", "platz", "weg", "begruendung",
-    "am_entscheid", "am_grund", "status", "frist"];
-  const platzName = { ...Object.fromEntries(Object.entries(PLATZ).map(([k, v]) => [k, v[1]])), unter: "unter dem Schnitt", raus: "vom AM herausgenommen", stadt: "ausgeschlossen" };
+    "status", "frist", "verlustgrund", "auftragswert_chf1000"];
+  const platzName = { ...Object.fromEntries(Object.entries(PLATZ).map(([k, v]) => [k, v[1]])), unter: "unter dem Schnitt", stadt: "ausgeschlossen" };
   sp[0] = "prioritaet";
   const z = sortiert.map((r) => [r.rang, r.id, r.bfs_nr || "", r.gemeindename, r.kanton || "", r.sprachregion, r.gemeindetyp, r.einwohner, r.produktlinie, r.quelle, r.verfahren, r.bestandskunde, r.kontakte_12m,
     (r.chance * 100).toFixed(1), r.wert.toFixed(0), r.unten.toFixed(0), r.oben.toFixed(0), r.erwartet.toFixed(0), platzName[r.status],
-    DRIN.has(r.status) ? "" : weg(r), grund(r), zustand.over[r.id] || "", zustand.over[r.id + ":grund"] || "", DRIN.has(r.status) ? (normStatus(zustand.erg[r.id]) || "geplant") : "", zustand.frist[r.id] || ""]);
+    DRIN.has(r.status) ? "" : weg(r), grund(r), DRIN.has(r.status) ? (normStatus(zustand.erg[r.id]) || "geplant") : "", zustand.frist[r.id] || "",
+    VERLUST[abschlussVon(zustand, r.id).grund] || "", abschlussVon(zustand, r.id).wert ?? ""]);
   const csv = "﻿" + [sp, ...z].map((zeile) => zeile.map((f) => /[;"\n]/.test(String(f)) ? `"${String(f).replace(/"/g, '""')}"` : f).join(";")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -414,10 +420,10 @@ function baueRueckblick() {
 
     <h3>Warum das geht</h3>
     <p>${esc(G.warumSatz)}</p>
-    <div class="tabelle-wrap"><table class="t"><thead><tr><th scope="col">Gemeindetyp</th><th scope="col" class="n">Anteil an den Offerten</th><th scope="col" class="n">Anteil an allen Gemeinden</th><th scope="col" class="n">Anteil gewonnen<span class="th-sub">Prüf-Offerten</span></th></tr></thead><tbody>
+    <div class="tabelle-wrap"><table class="t"><thead><tr><th scope="col">Gemeindetyp</th><th scope="col" class="n">Anteil an den Offerten</th><th scope="col" class="n">Anteil an allen Gemeinden</th><th scope="col" class="n">Anteil gewonnen<span class="th-sub">2017–2025</span></th></tr></thead><tbody>
       ${k.zusammensetzung.map((z) => `<tr><td class="voll">${chip(z.typ, true)}</td>
         <td class="n" data-label="Anteil an den Offerten">${pct(z.anteil_offerten, 1)}</td><td class="n" data-label="Anteil an allen Gemeinden">${pct(z.anteil_gemeinden, 1)}</td>
-        <td class="n" data-label="Anteil gewonnen"><b>${pct(z.ja_anteil, 1)}</b></td></tr>`).join("")}
+        <td class="n" data-label="Anteil gewonnen"><b>${pct(M.anteile.gemeindetyp[z.typ].ja)}</b></td></tr>`).join("")}
     </tbody></table></div>
 
     <h3>Unsere Liste</h3>
@@ -497,11 +503,21 @@ function zeigeCockpit() {
   const Q = jahrDaten(), alle = Q.flatMap((q) => q.drin), z = zaehle(alle);
   const entsch = alle.filter((r) => r.st === "gewonnen" || r.st === "verloren");
   const gewonnen = alle.filter((r) => r.st === "gewonnen");
-  const wertGew = gewonnen.reduce((s, r) => s + r.wert, 0);
+  const wertGew = gewonnen.reduce((s, r) => s + wertVon(r, r.z), 0);
+  const mitWert = gewonnen.filter((r) => abschlussVon(r.z, r.id).wert != null);
+  const abw = mitWert.length ? mitWert.reduce((s, r) => s + abschlussVon(r.z, r.id).wert, 0) / mitWert.reduce((s, r) => s + r.wert, 0) - 1 : null;
+  // Warum wir verlieren: Gründe, wie oft, und bei welchem Gemeindetyp am häufigsten
+  const verloren = alle.filter((r) => r.st === "verloren");
+  const gruende = I.verlustgruende.map(([k, n]) => { const rs = verloren.filter((r) => abschlussVon(r.z, r.id).grund === k);
+    // typisch für: der Typ, bei dem dieser Grund den grössten Teil der Verluste ausmacht (nicht einfach der grösste Typ)
+    const typ = ["A", "B", "C", "D"].map((t) => { const vt = verloren.filter((r) => r.gemeindetyp === t && abschlussVon(r.z, r.id).grund).length;
+      return [t, vt ? rs.filter((r) => r.gemeindetyp === t).length / vt : 0]; }).sort((a, b) => b[1] - a[1])[0];
+    return { k, n, anz: rs.length, typ: rs.length ? typ[0] : "" }; }).filter((g) => g.anz).sort((a, b) => b.anz - a.anz);
+  const ohneGrund = verloren.filter((r) => !abschlussVon(r.z, r.id).grund).length;
 
   // Woher kommen die Offerten der Liste – und wie oft gewinnen sie?
-  const gruppe = (r) => r.status === "entd" ? "Plätze für Neukunden" : r.status === "am" ? "von Account Managern hinzugefügt" : "nach Gewinnchance";
-  const gruppen = ["nach Gewinnchance", "Plätze für Neukunden", "von Account Managern hinzugefügt"].map((n) => [n, alle.filter((r) => gruppe(r) === n)]).filter(([, rs]) => rs.length);
+  const gruppe = (r) => r.status === "entd" ? "Plätze für Neukunden" : "nach Gewinnchance";
+  const gruppen = ["nach Gewinnchance", "Plätze für Neukunden"].map((n) => [n, alle.filter((r) => gruppe(r) === n)]).filter(([, rs]) => rs.length);
   const regel = regelStand(entsch);
   const verlauf = Q.flatMap((q) => (q.z.log || []).map((l) => ({ ...l, q: q.name }))).sort((a, b) => (b.n || 0) - (a.n || 0) || b.t.localeCompare(a.t)).slice(0, 40);
   const zeileErg = (n, rs, klasse = "") => { const g = rs.filter((r) => r.st === "gewonnen").length, v = rs.filter((r) => r.st === "verloren").length;
@@ -532,7 +548,15 @@ function zeigeCockpit() {
       <div class="karte"><b class="t">Gewinnquote nach Gemeindetyp</b>
         <table class="t"><thead><tr><th scope="col">Typ</th><th scope="col" class="n">offeriert</th><th scope="col" class="n">gewonnen</th><th scope="col" class="n">verloren</th><th scope="col" class="n">Gewinnquote</th></tr></thead><tbody>
         ${["A", "B", "C", "D"].map((t) => zeileErg(chip(t), alle.filter((r) => r.gemeindetyp === t))).join("")}</tbody></table>
-        <p class="klein" style="margin-top:12px">Geschätzter Wert der gewonnenen Aufträge: <b>${mio(wertGew)}</b> über 5 Jahre (≈ ${mio(wertGew / 5)} pro Jahr), ${gewonnen.filter((r) => r.bestandskunde === "nein").length} davon bei Neukunden.</p></div>
+        <p class="klein" style="margin-top:12px">Wert der gewonnenen Aufträge: <b>${mio(wertGew)}</b> über 5 Jahre (≈ ${mio(wertGew / 5)} pro Jahr), ${gewonnen.filter((r) => r.bestandskunde === "nein").length} davon bei Neukunden.
+          ${gewonnen.length ? (mitWert.length === gewonnen.length ? "Alle mit echtem Auftragswert." : `${mitWert.length} von ${gewonnen.length} mit echtem Auftragswert, die übrigen geschätzt.`) : ""}
+          ${abw !== null ? `Die echten Verträge liegen im Schnitt <b>${zahl(Math.abs(abw * 100))} % ${abw >= 0 ? "über" : "unter"}</b> der Schätzung.` : ""}</p></div>
+      <div class="karte"><b class="t">Warum wir verlieren</b>
+        ${gruende.length ? `<table class="t"><thead><tr><th scope="col">Grund</th><th scope="col" class="n">verloren</th><th scope="col" class="n">Anteil</th><th scope="col">typisch für</th></tr></thead><tbody>
+          ${gruende.map((g) => `<tr><td class="voll"><b>${esc(g.n)}</b></td><td class="n" data-label="verloren">${g.anz}</td><td class="n" data-label="Anteil"><b>${pct(g.anz / (verloren.length - ohneGrund))}</b></td><td data-label="typisch für">${chip(g.typ)}</td></tr>`).join("")}
+          ${ohneGrund ? `<tr class="unter"><td class="voll">Grund noch nicht erfasst</td><td class="n" data-label="verloren">${ohneGrund}</td><td class="n" data-label="Anteil">–</td><td data-label="typisch für">–</td></tr>` : ""}</tbody></table>
+          <p class="klein" style="margin-top:12px">Häufigster Grund: <b>${esc(gruende[0].n)}</b>. Bei jeder verlorenen Offerte wird der Grund erfasst – daraus lernen wir für Preis, Produkt und Auswahl.</p>`
+        : `<p class="klein" style="margin:0">${verloren.length ? `${verloren.length} Offerten verloren, aber noch kein Grund erfasst.` : "Noch keine Offerte verloren."}</p>`}</div>
     </div>
 
     <h3>Verlauf: wer hat wann was geändert</h3>
@@ -545,11 +569,60 @@ function statusWahlQ(r) {
 }
 function setzeStatus(qName, id, st, r) {
   const z = qName === quartal.name ? zustand : zustandVon(qName);
-  if (!darf("status", r, z)) return;
+  if (!darf("status", r, z)) return null;
   const alt = normStatus(z.erg[id]);
   if (st) z.erg[id] = st; else delete z.erg[id];
+  // Verlustgrund gilt nur für «Verloren», der echte Wert nur für «Gewonnen»
+  const a = abschlussVon(z, id);
+  if (st !== "verloren" && a.grund) delete a.grund;
+  if (st !== "gewonnen" && a.wert != null) delete a.wert;
+  if (z.abschluss && z.abschluss[id] && !Object.keys(z.abschluss[id]).length) delete z.abschluss[id];
   protokolliere(z, "Status", `${r.gemeindename}: ${STATUS_NAME[alt]} → ${STATUS_NAME[st]}`, id);
   schreib("radar:" + qName, z);
+  return z;
+}
+// Status ändern; bei «Verloren» den Grund, bei «Gewonnen» den echten Auftragswert erfragen
+async function aendereStatus(qName, id, st, r) {
+  const z = setzeStatus(qName, id, st, r);
+  if (!z || (st !== "verloren" && st !== "gewonnen")) return;
+  const antwort = await frageAbschluss(r, st);
+  if (antwort) speichereAbschluss(qName, z, r, antwort);
+}
+function speichereAbschluss(qName, z, r, { grund, wert }) {
+  z.abschluss = z.abschluss || {};
+  const a = z.abschluss[r.id] = { ...(z.abschluss[r.id] || {}) };
+  if (grund !== undefined) { if (grund) a.grund = grund; else delete a.grund;
+    protokolliere(z, "Verlustgrund", `${r.gemeindename}: ${grund ? VERLUST[grund] : "entfernt"}`, r.id); }
+  if (wert !== undefined) { if (wert != null) a.wert = wert; else delete a.wert;
+    protokolliere(z, "Auftragswert", `${r.gemeindename}: ${wert != null ? chf(wert) + " (5 Jahre)" : "entfernt"}`, r.id); }
+  if (!Object.keys(a).length) delete z.abschluss[r.id];
+  schreib("radar:" + qName, z);
+}
+// Eingabe in Franken → CHF 1'000 (leer = nicht erfasst)
+function leseFranken(text) {
+  const v = Number(String(text || "").replace(/['’\s]/g, "").replace(",", "."));
+  return String(text || "").trim() && isFinite(v) && v > 0 ? Math.round(v) / 1000 : null;
+}
+function frageAbschluss(r, st) {
+  const d = $("#abschluss");
+  if (typeof d.showModal !== "function") return Promise.resolve(null);
+  const gewonnen = st === "gewonnen";
+  $("#abschluss-titel").textContent = gewonnen ? "Gewonnen – wie gross ist der Auftrag?" : "Verloren – woran lag es?";
+  $("#abschluss-fall").textContent = `${r.gemeindename} · ${r.produktlinie} · Gewinnchance ${pct(r.chance)}`;
+  $("#abschluss-feld").innerHTML = gewonnen
+    ? `<label class="klein" for="ab-wert">Auftragswert laut Vertrag in CHF, über 5 Jahre</label>
+       <input id="ab-wert" class="feld" inputmode="numeric" autocomplete="off" placeholder="z. B. 120'000">
+       <p class="klein">Schätzung des Radars: ${rundCHF(r.wert)}. Der echte Wert ersetzt die Schätzung in der Übersicht.</p>`
+    : `<fieldset class="gruende"><legend class="klein">Wichtigster Grund</legend>
+       ${I.verlustgruende.map(([k, n]) => `<label><input type="radio" name="ab-grund" value="${k}"> ${esc(n)}</label>`).join("")}</fieldset>`;
+  d.returnValue = "";
+  d.showModal();
+  (gewonnen ? $("#ab-wert") : d.querySelector('input[name="ab-grund"]')).focus();
+  return new Promise((ok) => d.addEventListener("close", () => {
+    if (d.returnValue !== "ok") return ok(null);
+    if (gewonnen) { const w = leseFranken($("#ab-wert").value); return ok(w != null ? { wert: w } : null); }
+    const g = d.querySelector('input[name="ab-grund"]:checked'); ok(g ? { grund: g.value } : null);
+  }, { once: true }));
 }
 
 // Demo: ganzes Pilotjahr mit simuliertem Stand laden
@@ -570,6 +643,13 @@ const DEMO_NOTIZEN = [
   "Unterlagen zur E-ID-Anbindung nachgereicht.",
   "Budget ist im Voranschlag eingestellt.",
 ];
+// Gewichte der Verlustgründe pro Gemeindetyp (Reihenfolge wie I.verlustgruende)
+const DEMO_GRUENDE = {
+  A: [0.25, 0.35, 0.10, 0.05, 0.20, 0.05],
+  B: [0.30, 0.10, 0.35, 0.05, 0.15, 0.05],
+  C: [0.20, 0.30, 0.25, 0.10, 0.10, 0.05],
+  D: [0.20, 0.10, 0.30, 0.25, 0.10, 0.05],
+};
 function entferne(k) { ERSATZ.delete(k); try { localStorage.removeItem(k); } catch (e) { /* egal */ } }
 // Löscht Quartale und Bearbeitungsstand – Rolle, Einführung und Darstellung bleiben
 function loescheStand() {
@@ -621,6 +701,19 @@ async function ladeDemoJahr(standIso = "2027-09-30") {
         }
         if (st === "offeriert") return;
         eintrag(freigabe + Math.min(tagE, 168) * TAG, h, am, "Status", `${name}: Offeriert – Entscheid offen → ${STATUS_NAME[st]}`, r.id);
+        // Abschluss: Verlustgrund (je nach Gemeindetyp verschieden häufig) oder echter Auftragswert; ein paar sind noch nicht nachgetragen
+        if (zufallVon(r.id + "x") < 0.08) return;
+        if (st === "verloren") {
+          const gew = DEMO_GRUENDE[r.gemeindetyp] || DEMO_GRUENDE.A, u = zufallVon(r.id + "g");
+          let s = 0; const k = I.verlustgruende.map(([x]) => x).find((x, i) => (s += gew[i]) > u) || "anderes";
+          z.abschluss[r.id] = { grund: k };
+          eintrag(freigabe + Math.min(tagE, 168) * TAG, h, am, "Verlustgrund", `${name}: ${VERLUST[k]}`, r.id);
+        } else {
+          const basis = r.wert + (r.gemeindetyp === "C" ? M.regression.verzerrung.C : 0);
+          const w = Math.max(5, Math.round((basis * (0.8 + zufallVon(r.id + "w") * 0.4)) / 5) * 5);
+          z.abschluss[r.id] = { wert: w };
+          eintrag(freigabe + Math.min(tagE, 168) * TAG, h, am, "Auftragswert", `${name}: ${chf(w)} (5 Jahre)`, r.id);
+        }
       });
     }
     schreib("radar:" + q.name, z);
@@ -710,42 +803,17 @@ $("#rolle-wahl").addEventListener("change", (e) => {
 });
 baueRollenwahl();
 
-// Begründung für AM-Entscheide: eigener Dialog statt Browser-Prompt
-function frageGrund(text) {
-  const d = $("#grund-dialog");
-  if (typeof d.showModal !== "function") {   // sehr alte Browser
-    const g = prompt(text); return Promise.resolve(g === null ? null : g);
-  }
-  $("#grund-titel").textContent = text; $("#grund-text").value = "";
-  d.showModal(); $("#grund-text").focus();
-  return new Promise((ok) => d.addEventListener("close", () => ok(d.returnValue === "ok" ? $("#grund-text").value : null), { once: true }));
-}
-$("#liste").addEventListener("click", async (e) => {
-  if (e.target.id === "filter-zurueck") { $("#suche").value = ""; $("#f-status").value = ""; $("#f-zust").value = ""; zeigeListe(); return; }
-  const b = e.target.closest("button[data-act]"); if (!b) return;
-  const id = b.dataset.id, act = b.dataset.act;
-  const r = quartal.rows.find((x) => x.id === id);
-  if (!r || !darf("reinraus", r)) return;
-  if (act === "zurueck") { delete zustand.over[id]; delete zustand.over[id + ":grund"]; protokolliere(zustand, "Zurückgenommen", r.gemeindename, id); }
-  else {
-    $("#grund-fall").textContent = `${r.gemeindename} · ${r.produktlinie} · Gewinnchance ${pct(r.chance)}`;
-    const grund = await frageGrund(act === "raus" ? "Warum nehmt ihr diesen Fall heraus?" : "Warum soll dieser Fall auf die Liste?");
-    if (grund === null) { b.focus(); return; }
-    zustand.over[id] = act; if (grund.trim()) zustand.over[id + ":grund"] = grund.trim();
-    protokolliere(zustand, act === "raus" ? "Herausgenommen" : "Hinzugefügt", `${r.gemeindename}${grund.trim() ? " – " + grund.trim() : ""}`, id);
-  }
-  speichere(); zeigeListe();
+$("#liste").addEventListener("click", (e) => {
+  if (e.target.id === "filter-zurueck") { $("#suche").value = ""; $("#f-status").value = ""; $("#f-zust").value = ""; zeigeListe(); }
 });
 $("#hochladen").addEventListener("click", () => $("#datei").click());
-$("#liste").addEventListener("change", (e) => {
+$("#liste").addEventListener("change", async (e) => {
   const t = e.target;
   if (!t.dataset.erg) return;
   const r = quartal.rows.find((x) => x.id === t.dataset.erg);
   if (!r || !darf("status", r)) return;
-  const alt = normStatus(zustand.erg[r.id]);
-  if (t.value) zustand.erg[r.id] = t.value; else delete zustand.erg[r.id];
-  protokolliere(zustand, "Status", `${r.gemeindename}: ${STATUS_NAME[alt]} → ${STATUS_NAME[t.value]}`, r.id);
-  speichere(); zeigeListe(); $(`select[data-erg="${CSS.escape(r.id)}"]`)?.focus();
+  await aendereStatus(quartal.name, r.id, t.value, r);
+  aktualisiereAlles(); $(`select[data-erg="${CSS.escape(r.id)}"]`)?.focus();
 });
 // Cockpit: Filter, Status ändern, Quartal öffnen
 $("#cockpit").addEventListener("change", (e) => {
